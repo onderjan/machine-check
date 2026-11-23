@@ -1,21 +1,5 @@
-mod arg;
-mod expr;
-mod field;
-mod impl_item;
-mod item;
-mod pat;
-mod path;
-mod stmt;
-mod ty;
-pub use arg::*;
-pub use expr::*;
-pub use field::*;
-pub use impl_item::*;
-pub use item::*;
-pub use pat::*;
-pub use path::*;
-pub use stmt::*;
-pub use ty::*;
+mod syn;
+pub use syn::*;
 
 mod support;
 pub use support::*;
