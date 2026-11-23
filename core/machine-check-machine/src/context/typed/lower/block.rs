@@ -71,7 +71,7 @@ impl super::FnLowerer<'_> {
             WExpr::Field(expr_field) => Ok(WExpr::Field(expr_field)),
             WExpr::Struct(expr_struct) => Ok(WExpr::Struct(expr_struct)),
             WExpr::Reference(expr_reference) => Ok(WExpr::Reference(expr_reference)),
-            WExpr::Lit(lit, neg) => Ok(WExpr::Lit(lit, neg)),
+            WExpr::Lit(expr_lit) => Ok(WExpr::Lit(expr_lit)),
         }
     }
 

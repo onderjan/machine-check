@@ -18,7 +18,13 @@ pub enum WExpr<CF: IntoTypedSyn<Expr>> {
     Field(WExprField),
     Struct(WExprStruct),
     Reference(WExprReference),
-    Lit(Lit, bool),
+    Lit(WExprLit),
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub struct WExprLit {
+    pub lit: Lit,
+    pub negated: bool,
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -116,13 +122,14 @@ impl<CF: IntoTypedSyn<Expr>> IntoTypedSyn<Expr> for WExpr<CF> {
                     expr: Box::new(inner),
                 })
             }
-            WExpr::Lit(lit, neg) => {
+            WExpr::Lit(WExprLit { lit, negated }) => {
+                let span = lit.span();
                 let lit_expr = Expr::Lit(ExprLit {
                     attrs: Vec::new(),
                     lit,
                 });
 
-                if neg {
+                if negated {
                     Expr::Unary(ExprUnary {
                         attrs: Vec::new(),
                         op: syn::UnOp::Neg(Token![-](span)),
@@ -201,8 +208,8 @@ impl<CF: IntoTypedSyn<Expr> + Debug> Debug for WExpr<CF> {
                 franz.finish()
             }
             Self::Reference(inner) => write!(f, "&{:?}", inner),
-            Self::Lit(lit, neg) => {
-                if *neg {
+            Self::Lit(WExprLit { lit, negated }) => {
+                if *negated {
                     write!(f, "-")?;
                 }
 

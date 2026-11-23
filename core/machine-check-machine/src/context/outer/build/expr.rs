@@ -11,9 +11,10 @@ use crate::{
     context::outer::build::FunctionFolder,
     util::{create_expr_call, create_expr_ident, create_expr_path, ArgType},
     wir::{
-        WArrayBaseExpr, WBlock, WCall, WCallArg, WExpr, WExprField, WExprHighCall, WExprReference,
-        WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent, WMacroableStmt,
-        WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType, YTac,
+        WArrayBaseExpr, WBlock, WCall, WCallArg, WExpr, WExprField, WExprHighCall, WExprLit,
+        WExprReference, WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent,
+        WMacroableStmt, WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType,
+        YTac,
     },
     Error, ErrorType,
 };
@@ -69,14 +70,20 @@ impl RightExprFolder<'_, '_, '_> {
             Expr::Reference(expr_reference) => WIndexedExpr::NonIndexed(WExpr::Reference(
                 self.build_right_expr_reference(expr_reference)?,
             )),
-            Expr::Lit(expr_lit) => WIndexedExpr::NonIndexed(WExpr::Lit(expr_lit.lit, false)),
+            Expr::Lit(expr_lit) => WIndexedExpr::NonIndexed(WExpr::Lit(WExprLit {
+                lit: expr_lit.lit,
+                negated: false,
+            })),
             Expr::Index(expr_index) => self.build_right_expr_index(expr_index)?,
             Expr::Binary(expr_binary) => self.build_binary(expr_binary)?,
             Expr::Unary(expr_unary) => {
                 // handle negation of literal specially
                 if let UnOp::Neg(_) = expr_unary.op {
                     if let Expr::Lit(expr_lit) = *expr_unary.expr {
-                        return Ok(WIndexedExpr::NonIndexed(WExpr::Lit(expr_lit.lit, true)));
+                        return Ok(WIndexedExpr::NonIndexed(WExpr::Lit(WExprLit {
+                            lit: expr_lit.lit,
+                            negated: true,
+                        })));
                     }
                 }
 

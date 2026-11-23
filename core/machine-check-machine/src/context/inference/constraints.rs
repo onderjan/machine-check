@@ -110,7 +110,7 @@ impl super::WInferenceContext {
                 // TODO: process references
                 return Ok(());
             }
-            WExpr::Lit(_lit, _) => {
+            WExpr::Lit(_) => {
                 // TODO: process literals
                 return Ok(());
                 /*if is_property {

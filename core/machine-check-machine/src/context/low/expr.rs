@@ -94,10 +94,10 @@ impl WExpr<WExprLowCall> {
                     IExprReference::Field(expr_field.into_iir(ctx, fn_data)?)
                 }
             }),
-            WExpr::Lit(lit, _neg) => {
+            WExpr::Lit(lit) => {
                 return Err(error(
                     String::from("Unexpected literal"),
-                    WSpan::from_syn(&lit),
+                    WSpan::from_syn(&lit.lit),
                 ));
             }
         }))

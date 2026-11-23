@@ -297,7 +297,7 @@ impl LocalVisitor<'_> {
                     }
                 }
             }
-            WExpr::Lit(_, _) => {
+            WExpr::Lit(_) => {
                 // no idents, do nothing
             }
         }
