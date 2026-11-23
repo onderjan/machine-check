@@ -110,7 +110,7 @@ impl<M: FullMachine, D> BackendWorker<M, D> {
             }
             Request::Step(step_settings) => Some(AsynchronousRequest::Step(step_settings)),
             Request::AddProperty(property) => {
-                match machine_check_machine::process_property::<M, _>(
+                match machine_check_machine::process_property::<_>(
                     self.workspace.framework.machine(),
                     &property,
                     self.workspace.property_macros(),

@@ -188,7 +188,7 @@ fn execute_inner<M: FullMachine, D: Send + 'static>(
     let result = 'result: {
         // determine the property to verify
         let prop = if let Some(property_str) = exec_args.property {
-            match machine_check_machine::process_property::<M, D>(
+            match machine_check_machine::process_property::<D>(
                 &machine,
                 &property_str,
                 &property_macros,
