@@ -143,6 +143,8 @@ pub fn test_example(example: &str, config: TestConfig, expected: &str) {
 
     if stdout != expected {
         print_example(example, &config, stdout.as_bytes(), stderr);
+        eprintln!(" --- EXPECTED STDOUT ---\n{}", expected);
+        eprintln!(" --- ACTUAL STDOUT ---\n{}", stdout);
         panic!("Example stdout does not match expected");
     }
 
