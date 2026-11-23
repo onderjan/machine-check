@@ -104,7 +104,28 @@ impl super::WInferenceContext {
             }
             WExpr::Struct(expr_struct) => {
                 self.add_eq_constraint(fn_index, left_ty, expr_struct.ty.clone());
-                return Ok(());
+
+                let struct_ty = &self.types[expr_struct.ty.index()];
+
+                if let WInferenceType::Inferred(WType::Path(struct_path)) = struct_ty {
+                    // add member constraints, this resolves the constraint
+                    let struct_path = struct_path.clone().without_generics();
+                    if let Some(struct_def) = self.definitions.datatype(&struct_path).cloned() {
+                        eprintln!("Struct def: {:?}", struct_def);
+                        for (member, value) in &expr_struct.fields {
+                            let field = struct_def
+                                .def
+                                .fields
+                                .get(member)
+                                .expect("Member should be in structure");
+
+                            let value_ty = types.get(value).expect("Struct value should be typed");
+                            self.add_eq_constraint(fn_index, field.ty.clone(), value_ty.clone());
+                        }
+                    }
+
+                    return Ok(());
+                }
             }
             WExpr::Reference(_wexpr_reference) => {
                 // TODO: process references
@@ -188,6 +209,7 @@ impl super::WInferenceContext {
         left_ty: WTypeId,
         call: &WCall,
     ) -> Result<bool, Error> {
+        eprintln!("Resolving normal call constraint for call {:?}", call);
         if call.fn_path.leading_colon.is_some() && call.fn_path.segments.len() == 3 {
             let segments = &call.fn_path.segments;
             let is_bitvector = segments[1].ident.name() == "Bitvector";
@@ -305,7 +327,6 @@ impl super::WInferenceContext {
                 && segments[2].ident.name() == "Into"
                 && segments[3].ident.name() == "into"
             {
-                eprintln!("Processing Into");
                 let span = call.fn_path.span();
                 let WCallArg::Ident(_ident) = &call.args[0] else {
                     return Err(Error::new(
@@ -324,6 +345,48 @@ impl super::WInferenceContext {
                         self.add_eq_constraint(fn_index, left_ty, into_ty);
                     }
                 }
+
+                return Ok(true);
+            }
+
+            if segments[0].ident.name() == "std"
+                && segments[1].ident.name() == "clone"
+                && segments[2].ident.name() == "Clone"
+                && segments[3].ident.name() == "clone"
+            {
+                eprintln!("Processing Clone");
+                let span = call.fn_path.span();
+                if call.args.len() != 1 {
+                    return Err(Error::new(
+                        ErrorType::IllegalConstruct(String::from("Expected exactly 1 argument")),
+                        span,
+                    ));
+                }
+                let WCallArg::Ident(ident) = &call.args[0] else {
+                    return Err(Error::new(
+                        ErrorType::IllegalConstruct(String::from("Expected ident in argument")),
+                        span,
+                    ));
+                };
+                // the right type is a reference of left type
+                let right_ty = get_type(types, ident)?;
+
+                let left_ty_reference = self.known_type_id(WType::Reference(left_ty, span));
+                self.add_eq_constraint(fn_index, left_ty_reference, right_ty);
+
+                /*let left_type = &self.types[left_ty.index()];
+                let right_type = &self.types[right_ty.index()];
+
+                if let Ok(left_type) = left_type.clone().try_into_total() {
+                    let left_ty_reference = self.known_type_id(WType::Reference(left_ty, span));
+                    self.add_eq_constraint(fn_index, left_ty_reference, right_ty);
+                }
+                if let Ok(right_type) = right_type.clone().try_into_total() {
+                    panic!(
+                        "std clone left: {:?}, total right: {:?}",
+                        left_type, right_type
+                    );
+                }*/
 
                 return Ok(true);
             }

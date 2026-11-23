@@ -335,9 +335,9 @@ impl LocalVisitor<'_> {
             }
             /*WExprLowCall::StdInto(call) => {
                 self.process_ident(&mut call.from);
-            }
+            }*/
             WExprLowCall::StdClone(ident) => self.process_ident(ident),
-            WExprLowCall::ArrayRead(read) => {
+            /*WExprLowCall::ArrayRead(read) => {
                 self.process_ident(&mut read.base);
                 self.process_ident(&mut read.index);
             }

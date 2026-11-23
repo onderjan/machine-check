@@ -209,7 +209,10 @@ impl WInferenceContext {
             let span = ty.span();
             match ty.try_into_total() {
                 Ok(ty) => types.push(ty),
-                Err(()) => return Err(Error::new(ErrorType::InferenceFailure, span)),
+                Err(()) => {
+                    eprintln!("Inference failed on {:#?}", self.definitions);
+                    return Err(Error::new(ErrorType::InferenceFailure, span));
+                }
             }
         }
 

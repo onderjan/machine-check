@@ -106,6 +106,18 @@ impl super::FnLowerer<'_> {
             }
         }
 
+        if call
+            .fn_path
+            .matches_absolute(&["std", "clone", "Clone", "clone"])
+            && call.args.len() == 1
+        {
+            let WCallArg::Ident(ident) = &call.args[0] else {
+                panic!("Non-ident clone");
+            };
+            let call = WExprLowCall::StdClone(ident.clone());
+            return Ok(WExpr::Call(call));
+        }
+
         let without_generics = call.fn_path.clone().without_generics();
 
         // TODO: signature error

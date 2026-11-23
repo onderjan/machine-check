@@ -83,6 +83,11 @@ impl WExpr<WExprLowCall> {
                     // do not translate to IIR as it is not needed there
                     return Ok(None);
                 }
+                WExprLowCall::StdClone(ident) => {
+                    // translate as move
+                    let var_id = from_variable_map(ident, fn_data)?;
+                    return Ok(Some(IExpr::Move(var_id)));
+                }
             },
             WExpr::Field(expr_field) => IExpr::Field(expr_field.into_iir(ctx, fn_data)?),
             WExpr::Struct(expr_struct) => IExpr::Struct(expr_struct.into_iir(ctx, fn_data)?),

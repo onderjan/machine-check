@@ -7,7 +7,10 @@ use syn::{
     Type,
 };
 
-use crate::wir::{IntoTypedSyn, WTypeId};
+use crate::{
+    util::create_expr_ident,
+    wir::{IntoTypedSyn, WTypeId},
+};
 
 use super::{WCall, WIdent, WMckBinary, WMckUnary};
 
@@ -18,9 +21,9 @@ pub enum WExprLowCall {
     MckBinary(WMckBinary),
     MckExt(WMckExt),
     MckNew(WMckNew),
-    /*    BooleanNew(bool),
+    //    BooleanNew(bool),
     StdClone(WIdent),
-    ArrayRead(WArrayRead),
+    /*ArrayRead(WArrayRead),
     ArrayWrite(WArrayWrite),*/
     Phi(WPhi),
     PhiTaken(WPhiTaken),
@@ -100,10 +103,10 @@ pub const BOOLEAN_NEW: &str = "::mck::forward::Boolean::new";*/
 pub const MCK_UEXT: &str = "::mck::forward::Ext::uext";
 pub const MCK_SEXT: &str = "::mck::forward::Ext::sext";
 pub const MCK_BITVECTOR_NEW: &str = "::mck::forward::Bitvector::new";
-/*pub const MCK_BITVECTOR_ARRAY_NEW: &str = "::mck::forward::Array::new_filled";
+//pub const MCK_BITVECTOR_ARRAY_NEW: &str = "::mck::forward::Array::new_filled";
 
 pub const STD_CLONE: &str = "::std::clone::Clone::clone";
-pub const STD_INTO: &str = "::std::convert::Into::into";
+/*pub const STD_INTO: &str = "::std::convert::Into::into";
 
 pub const ARRAY_READ: &str = "::mck::forward::ReadWrite::read";
 pub const ARRAY_WRITE: &str = "::mck::forward::ReadWrite::write";*/
@@ -182,9 +185,12 @@ impl IntoTypedSyn<Expr> for WExprLowCall {
                     } //WMckNew::BitvectorArray(_array, _element) => todo!("Mck array"),
                 }
             }
-            /*WExprLowCall::BooleanNew(value) => todo!("value"),
-            WExprLowCall::StdClone(ident) => todo!("ident"),
-            WExprLowCall::ArrayRead(array_read) => todo!("array read"),
+            //WExprLowCall::BooleanNew(value) => todo!("value"),
+            WExprLowCall::StdClone(ident) => (
+                STD_CLONE.to_string(),
+                Punctuated::<Expr, Comma>::from_iter([create_expr_ident(ident.into())]),
+            ),
+            /*WExprLowCall::ArrayRead(array_read) => todo!("array read"),
             WExprLowCall::ArrayWrite(array_write) => todo!("array write"),*/
             WExprLowCall::Phi(phi) => (
                 PHI.to_string(),
