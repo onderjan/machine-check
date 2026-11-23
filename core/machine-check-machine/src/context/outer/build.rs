@@ -3,7 +3,7 @@ use syn::{Expr, Type};
 
 use crate::{
     context::{WInferenceContext, WOuterContext},
-    util::ident_creator::IdentCreator,
+    util::IdentCreator,
     wir::{WFnArg, WIdent, WItemFn, WItemFnBody, WPath, WSpan, WTacLocal, WTypeId, YBuild, YTac},
     Error, Errors,
 };

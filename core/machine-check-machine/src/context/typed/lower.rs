@@ -3,7 +3,7 @@ use indexmap::IndexMap;
 use super::WTypedContext;
 use crate::{
     context::{low::WLoweredType, WLowContext},
-    util::ident_creator::IdentCreator,
+    util::IdentCreator,
     wir::{
         WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WItemFn, WItemFnBody, WMckNew,
         WStmt, WStmtAssign, WTacLocal, WTypeId, YLowered, YSsa, YTac,
