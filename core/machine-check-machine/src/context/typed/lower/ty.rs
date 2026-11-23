@@ -3,7 +3,7 @@ use machine_check_common::{
         description::IStructId,
         ty::{IElementaryType, IGeneralType, IType},
     },
-    ir_common::IrReference,
+    ir_common::{IrReference, IrTypeArray},
 };
 
 use super::WTypedContext;
@@ -26,6 +26,28 @@ impl WTypedContext {
                                 return Ok(IGeneralType::Normal(IType {
                                     reference: IrReference::None,
                                     inner: IElementaryType::Bitvector(width),
+                                }));
+                            }
+                        }
+                    }
+                }
+
+                if path.matches_absolute(&["machine_check", "BitvectorArray"]) {
+                    if let Some(generics) = &path.segments[1].generics {
+                        if generics.len() == 2 {
+                            if let (
+                                WType::Number(index_width, _),
+                                WType::Number(element_width, _),
+                            ) = (
+                                self.wir_type(generics[0].clone()),
+                                self.wir_type(generics[1].clone()),
+                            ) {
+                                return Ok(IGeneralType::Normal(IType {
+                                    reference: IrReference::None,
+                                    inner: IElementaryType::Array(IrTypeArray {
+                                        index_width,
+                                        element_width,
+                                    }),
                                 }));
                             }
                         }

@@ -128,7 +128,48 @@ impl WLowContext {
                 Type::Path(TypePath { qself: None, path })
             }
 
-            IElementaryType::Array(_ir_type_array) => todo!("Array syn type"),
+            IElementaryType::Array(array) => {
+                let path = Path {
+                    leading_colon: Some(Token![::](span)),
+                    segments: Punctuated::from_iter([
+                        PathSegment {
+                            ident: Ident::new("mck", span),
+                            arguments: PathArguments::None,
+                        },
+                        PathSegment {
+                            ident: Ident::new("forward", span),
+                            arguments: PathArguments::None,
+                        },
+                        PathSegment {
+                            ident: Ident::new("Array", span),
+                            arguments: PathArguments::AngleBracketed(
+                                AngleBracketedGenericArguments {
+                                    colon2_token: None,
+                                    lt_token: Token![<](span),
+                                    args: Punctuated::from_iter([
+                                        GenericArgument::Const(Expr::Lit(ExprLit {
+                                            attrs: Vec::new(),
+                                            lit: Lit::Int(LitInt::new(
+                                                &array.index_width.to_string(),
+                                                span,
+                                            )),
+                                        })),
+                                        GenericArgument::Const(Expr::Lit(ExprLit {
+                                            attrs: Vec::new(),
+                                            lit: Lit::Int(LitInt::new(
+                                                &array.element_width.to_string(),
+                                                span,
+                                            )),
+                                        })),
+                                    ]),
+                                    gt_token: Token![>](span),
+                                },
+                            ),
+                        },
+                    ]),
+                };
+                Type::Path(TypePath { qself: None, path })
+            }
             IElementaryType::Boolean => {
                 let path = Path {
                     leading_colon: Some(Token![::](span)),
