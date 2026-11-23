@@ -8,7 +8,7 @@ use syn::{
     Expr, Ident, Pat, Path, Token,
 };
 
-use crate::{context::name::WNameContext, util::extract_path_ident, Error, Errors};
+use crate::{context::c1_name::WNameContext, util::extract_path_ident, Error, Errors};
 
 impl WNameContext {
     pub(super) fn resolve_use(&mut self, use_map: &IndexMap<Ident, Path>) -> Result<(), Errors> {

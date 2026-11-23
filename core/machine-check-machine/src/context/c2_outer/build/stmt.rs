@@ -5,7 +5,7 @@ use syn::{
 };
 
 use crate::{
-    context::outer::build::FunctionScope,
+    context::c2_outer::build::FunctionScope,
     util::{create_expr_ident, path_matches_global_names},
     wir::{
         WBlock, WIdent, WIfCondition, WIndexedIdent, WMacroableStmt, WNoIfPolarity,

@@ -4,7 +4,7 @@ use syn::{
 };
 
 use crate::{
-    context::{outer::attribute::AttributeDisallower, WOuterContext},
+    context::{c2_outer::attribute::AttributeDisallower, WOuterContext},
     wir::{WFnArg, WFnSignature, WIdent, WItemFn, WPath, WSpan, WSynBlock, YBuild},
     Error, ErrorType, Errors,
 };

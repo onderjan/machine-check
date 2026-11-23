@@ -6,7 +6,7 @@ use syn::{
 };
 
 use crate::{
-    context::{outer::attribute::AttributeDisallower, WOuterContext},
+    context::{c2_outer::attribute::AttributeDisallower, WOuterContext},
     util::path_matches_global_names,
     wir::{
         WField, WIdent, WImplItemType, WItemImpl, WItemImplTrait, WItemStruct, WSpan, WVisibility,

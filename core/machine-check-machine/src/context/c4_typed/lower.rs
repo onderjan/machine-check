@@ -2,7 +2,7 @@ use indexmap::IndexMap;
 
 use super::WTypedContext;
 use crate::{
-    context::{low::WLoweredType, WLowContext},
+    context::{WLowContext, WLoweredType},
     util::IdentCreator,
     wir::{
         WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WItemFn, WItemFnBody, WMckNew,

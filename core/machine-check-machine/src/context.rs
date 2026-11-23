@@ -1,13 +1,16 @@
-mod inference;
-mod low;
-mod name;
-mod outer;
-mod typed;
+mod c1_name;
+mod c2_outer;
+mod c3_inference;
+mod c4_typed;
+mod c5_low;
 
-pub use inference::WInferenceContext;
-pub use low::WLowContext;
-pub use outer::WOuterContext;
-pub use typed::WTypedContext;
+pub use c1_name::WNameContext;
+pub use c2_outer::WOuterContext;
+pub use c3_inference::WInferenceContext;
+pub use c4_typed::WTypedContext;
+pub use c5_low::WLowContext;
+
+use c5_low::WLoweredType;
 
 use indexmap::IndexMap;
 use syn::Item;
@@ -15,7 +18,7 @@ use syn::Item;
 use machine_check_common::PropertyMacros;
 
 use crate::{
-    context::name::{expand_property, WNameContext},
+    context::c1_name::expand_property,
     wir::{WIdent, WProperty, WTypeId},
     Errors,
 };

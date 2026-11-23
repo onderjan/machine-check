@@ -5,7 +5,7 @@ use syn::{
 };
 
 use crate::{
-    context::name::WNameContext, util::path_matches_global_names, wir::WSpan, Error, ErrorType,
+    context::c1_name::WNameContext, util::path_matches_global_names, wir::WSpan, Error, ErrorType,
 };
 
 impl WNameContext {

@@ -11,7 +11,7 @@ use syn::{
 };
 
 use crate::{
-    context::name::{macros::expand_property_macros, WNameContext},
+    context::c1_name::{macros::expand_property_macros, WNameContext},
     util::path_matches_global_names,
     wir::{WExprProperty, WExprSubproperty, WExprSubpropertyFunc},
     Errors,
