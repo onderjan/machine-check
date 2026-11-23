@@ -25,3 +25,9 @@ pub use ty::*;
 pub use property::*;
 pub use signature::*;
 pub use stage::*;
+
+use syn::Type;
+
+pub trait IntoTypedSyn<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> T;
+}

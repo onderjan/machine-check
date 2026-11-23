@@ -1,15 +1,11 @@
 use std::collections::BTreeSet;
 
-use syn::Type;
+use syn::Expr;
 
 use crate::{
     context::WLowContext,
-    wir::{WFnId, WIdent, WTypeId},
+    wir::{WFnId, WIdent},
 };
-
-mod expr;
-
-pub use expr::*;
 
 #[derive(Clone, Debug)]
 pub struct WProperty {
@@ -49,6 +45,21 @@ pub struct WSubpropertyNext {
     pub display: Option<String>,
 }
 
+#[derive(Clone, Debug, Hash)]
+pub struct WExprSubpropertyFunc {
+    pub parent: Option<usize>,
+    pub expr: Expr,
+    pub dependencies: Vec<usize>,
+    pub display: Option<String>,
+}
+
+#[derive(Clone, Debug, Hash)]
+pub enum WExprSubproperty {
+    Expr(WExprSubpropertyFunc),
+    Next(WSubpropertyNext),
+    FixedPoint(WSubpropertyFixedPoint),
+}
+
 /*
 impl WSubproperty {
     pub fn children(&self) -> &[usize] {
@@ -83,6 +94,17 @@ impl WSubproperty {
     }
 }
 
-pub trait IntoTypedSyn<T> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> T;
+impl WExprSubproperty {
+    pub fn parent(&self) -> Option<usize> {
+        match self {
+            WExprSubproperty::Expr(func) => func.parent,
+            WExprSubproperty::Next(next) => next.parent,
+            WExprSubproperty::FixedPoint(fixed_point) => fixed_point.parent,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Hash)]
+pub struct WExprProperty {
+    pub subproperties: Vec<WExprSubproperty>,
 }
