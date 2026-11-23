@@ -1,3 +1,4 @@
+use machine_check_common::ir_common::{IrMckBinaryOp, IrMckUnaryOp, IrStdBinaryOp, IrStdUnaryOp};
 use std::fmt::Debug;
 use syn::{punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprLit, ExprPath, Lit, Type};
 
@@ -6,12 +7,11 @@ use crate::{
     wir::{WPath, WPathSegment, WSpan, WTypeId},
 };
 
-use super::{IntoTypedSyn, WIdent, WMckBinary, WMckUnary, WStdBinary, WStdUnary};
+use super::{IntoTypedSyn, WIdent};
 
-mod high;
 mod low;
 
-pub use {high::WExprHighCall, low::*};
+pub use low::*;
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WCall {
@@ -23,6 +23,39 @@ pub struct WCall {
 pub enum WCallArg {
     Ident(WIdent),
     Literal(Lit),
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub enum WExprHighCall {
+    Call(WCall),
+    StdUnary(WStdUnary),
+    StdBinary(WStdBinary),
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub struct WStdUnary {
+    pub op: IrStdUnaryOp,
+    pub operand: WIdent,
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub struct WStdBinary {
+    pub op: IrStdBinaryOp,
+    pub a: WIdent,
+    pub b: WIdent,
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub struct WMckUnary {
+    pub op: IrMckUnaryOp,
+    pub operand: WIdent,
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub struct WMckBinary {
+    pub op: IrMckBinaryOp,
+    pub a: WIdent,
+    pub b: WIdent,
 }
 
 impl IntoTypedSyn<Expr> for WCall {
@@ -74,6 +107,27 @@ fn construct_call_fn_path(fn_operand: String) -> WPath {
     WPath {
         leading_colon: Some(span),
         segments,
+    }
+}
+
+impl IntoTypedSyn<Expr> for WExprHighCall {
+    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+        let (fn_operand, args) = match self {
+            WExprHighCall::Call(call) => return call.into_typed_syn(type_fn),
+            WExprHighCall::StdUnary(call) => {
+                let operation = call.op.to_string();
+                (operation, vec![WCallArg::Ident(call.operand)])
+            }
+            WExprHighCall::StdBinary(call) => {
+                let operation = call.op.to_string();
+                (
+                    operation,
+                    vec![WCallArg::Ident(call.a), WCallArg::Ident(call.b)],
+                )
+            }
+        };
+        let fn_path = construct_call_fn_path(fn_operand);
+        WCall { fn_path, args }.into_typed_syn(type_fn)
     }
 }
 
