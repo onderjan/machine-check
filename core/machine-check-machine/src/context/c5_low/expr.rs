@@ -178,7 +178,7 @@ impl WExprStruct {
         ctx: &WLowContext,
         fn_data: &WFnData,
     ) -> Result<IExprStruct, Error> {
-        let general_type = ctx.id_general_type(self.ty.clone());
+        let general_type = ctx.id_general_type(self.ty);
         if let IGeneralType::PanicResult(_ty) = general_type {
             // TODO: resolve this normally
             let mut result = None;

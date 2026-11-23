@@ -100,14 +100,14 @@ impl WInferenceContext {
         let mut types = BTreeMap::new();
 
         for arg in &item_fn.signature.inputs {
-            types.insert(arg.ident.clone(), arg.ty.clone());
+            types.insert(arg.ident.clone(), arg.ty);
         }
         types.extend(
             item_fn
                 .body
                 .locals
                 .iter()
-                .map(|local| (local.ident.clone(), local.ty.clone())),
+                .map(|local| (local.ident.clone(), local.ty)),
         );
         self.resolve_block_constraints(fn_index, &types, &item_fn.body.block.clone())?;
 
@@ -322,7 +322,7 @@ fn join_type(lhs: &WInferenceType, rhs: &WInferenceType) -> Result<WInferenceTyp
                     /*let lhs = self.types[lhs.index()].clone();
                     let rhs = self.types[rhs.index()].clone();
                     let joined = self.join_type(&lhs, &rhs);*/
-                    WType::Reference(lhs.clone(), span)
+                    WType::Reference(*lhs, span)
                 }
                 (WType::Number(lhs, span), WType::Number(rhs, _)) => {
                     if lhs != rhs {

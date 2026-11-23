@@ -35,7 +35,7 @@ impl super::FnLowerer<'_> {
                 if generics.arguments.len() == 1 {
                     if let WCallArg::Literal(Lit::Int(lit_int)) = &call.args[0] {
                         if let Ok(value) = lit_int.base10_parse() {
-                            let arg = generics.arguments[0].clone();
+                            let arg = generics.arguments[0];
                             if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
                                 let bound = RBound::new(width);
                                 let bitvector = ConcreteBitvector::new(value, bound);
@@ -114,7 +114,7 @@ impl super::FnLowerer<'_> {
                     .local_types
                     .get(inner)
                     .expect("Ext arg should have local type");
-                let inner_ty = self.ctx.wir_type(inner_ty.clone());
+                let inner_ty = self.ctx.wir_type(*inner_ty);
                 let mut signed = None;
                 match inner_ty {
                     WType::Path(path) => {
@@ -132,7 +132,7 @@ impl super::FnLowerer<'_> {
 
                 if let Some(generics) = &call.fn_path.segments[1].generics {
                     if generics.arguments.len() == 1 {
-                        let arg = generics.arguments[0].clone();
+                        let arg = generics.arguments[0];
                         if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
                             return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
                                 signed,
@@ -300,7 +300,7 @@ impl super::FnLowerer<'_> {
             // type is not in local ident types, do not determine signedness
             return None;
         };
-        let ty = self.ctx.wir_type(ty.clone());
+        let ty = self.ctx.wir_type(*ty);
         self.type_signedness(&ty)
     }
 
@@ -319,7 +319,7 @@ impl super::FnLowerer<'_> {
                 None
             }
             WType::Reference(inner, _span) => {
-                let inner = self.ctx.wir_type(inner.clone());
+                let inner = self.ctx.wir_type(*inner);
                 self.type_signedness(&inner)
             }
             WType::Number(_num, _span) => None,

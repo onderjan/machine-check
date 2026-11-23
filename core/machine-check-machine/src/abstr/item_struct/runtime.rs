@@ -57,7 +57,6 @@ pub fn from_runtime_fn(item_struct: &WItemStruct, ctx: &WLowContext) -> ImplItem
             Some(
                 field
                     .ty
-                    .clone()
                     .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
             ),
         ));

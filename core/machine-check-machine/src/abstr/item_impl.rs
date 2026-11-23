@@ -74,7 +74,7 @@ pub fn fold_impl_item_fn(impl_item_fn: WItemFn<YSsa>) -> WItemFn<YAbstr> {
             WSsaLocal {
                 ident: input.ident.clone(),
                 original: input.ident.clone(),
-                ty: input.ty.clone(),
+                ty: input.ty,
             },
         );
     }

@@ -29,11 +29,11 @@ impl WTypedContext {
     }
 
     pub fn boolean_type_id(&self) -> WTypeId {
-        self.boolean_type_id.clone()
+        self.boolean_type_id
     }
 
     pub fn panic_type_id(&self) -> WTypeId {
-        self.panic_type_id.clone()
+        self.panic_type_id
     }
 
     pub fn wir_type(&self, id: WTypeId) -> WType {

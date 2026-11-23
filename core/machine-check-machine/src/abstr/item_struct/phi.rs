@@ -43,7 +43,6 @@ fn phi_fn(s: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
             Some(
                 field
                     .ty
-                    .clone()
                     .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
             ),
         ));
@@ -60,7 +59,6 @@ fn phi_fn(s: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
             Some(
                 field
                     .ty
-                    .clone()
                     .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
             ),
         ));
@@ -85,7 +83,6 @@ fn phi_fn(s: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
             Some(
                 field
                     .ty
-                    .clone()
                     .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
             ),
         ));

@@ -20,7 +20,7 @@ impl WTypedContext {
     pub fn lower(mut self) -> Result<WLowContext, Errors> {
         let mut fn_outputs = Vec::new();
         for item_fn in self.definitions.functions() {
-            fn_outputs.push(item_fn.signature.output.clone());
+            fn_outputs.push(item_fn.signature.output);
         }
 
         let panic_outputs: Vec<WTypeId> = fn_outputs
@@ -31,7 +31,7 @@ impl WTypedContext {
         let definitions = self
             .definitions
             .clone()
-            .map_functions(|index, func| self.lower_function(func, panic_outputs[index].clone()))?;
+            .map_functions(|index, func| self.lower_function(func, panic_outputs[index]))?;
 
         let mut types = Vec::new();
         for ty in &self.types {
@@ -71,7 +71,7 @@ impl WTypedContext {
 
         let mut local_types = IndexMap::new();
         for local in &impl_item.body.locals {
-            local_types.insert(local.ident.clone(), local.ty.clone());
+            local_types.insert(local.ident.clone(), local.ty);
         }
 
         let span = signature.ident.span();
@@ -83,11 +83,11 @@ impl WTypedContext {
 
         locals.push(WTacLocal {
             ident: panic_ident.clone(),
-            ty: panic_ty.clone(),
+            ty: panic_ty,
         });
         locals.push(WTacLocal {
             ident: zero_bitvec_ident.clone(),
-            ty: panic_ty.clone(),
+            ty: panic_ty,
         });
 
         let zero_panic_call = create_panic_call(0);
@@ -129,13 +129,13 @@ impl WTypedContext {
 
         locals.push(WTacLocal {
             ident: result_ident.clone(),
-            ty: panic_output_ty.clone(),
+            ty: panic_output_ty,
         });
 
         block.stmts.push(WStmt::Assign(WStmtAssign {
             left: result_ident.clone(),
             right: WExpr::Struct(WExprStruct {
-                ty: panic_output_ty.clone(),
+                ty: panic_output_ty,
                 fields: vec![
                     (panic_field, panic_ident),
                     (result_field, impl_item.body.result),

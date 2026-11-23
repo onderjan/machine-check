@@ -37,7 +37,7 @@ impl WTypedContext {
                 Counter {
                     present: BTreeSet::new(),
                     next: 0,
-                    ty: local.ty.clone(),
+                    ty: local.ty,
                 },
             );
         }
@@ -167,7 +167,7 @@ impl LocalVisitor<'_> {
         // phi changed idents
         let mut append_stmts = Vec::new();
         for (ident, else_counter) in self.local_ident_counters.iter_mut() {
-            let ty = else_counter.ty.clone();
+            let ty = else_counter.ty;
             let base_present = &base_counters
                 .get(ident)
                 .expect("Else block ident should be in base counters")
@@ -214,10 +214,8 @@ impl LocalVisitor<'_> {
             let phi_arg_type = WPartialGeneralType::PhiArg(ty);*/
             let phi_arg_type = self.ctx.new_phi_arg_id(ty);
 
-            self.temps.insert(
-                phi_then_ident.clone(),
-                (ident.clone(), phi_arg_type.clone()),
-            );
+            self.temps
+                .insert(phi_then_ident.clone(), (ident.clone(), phi_arg_type));
             self.temps
                 .insert(phi_else_ident.clone(), (ident.clone(), phi_arg_type));
 
@@ -431,7 +429,7 @@ fn create_new_temporary(
     counter: &mut Counter,
 ) -> WIdent {
     let temp_ident = construct_temp_ident(orig_ident, counter.next);
-    temps.insert(temp_ident.clone(), (orig_ident.clone(), counter.ty.clone()));
+    temps.insert(temp_ident.clone(), (orig_ident.clone(), counter.ty));
 
     counter.present.insert(counter.next);
     counter.next = counter

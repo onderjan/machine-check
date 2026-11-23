@@ -312,7 +312,7 @@ impl WLowContext {
             for (field_name, field) in &item_struct.fields {
                 fields.insert(
                     field_name.clone().into_iir(),
-                    self.id_elementary_type(field.ty.clone()),
+                    self.id_elementary_type(field.ty),
                 );
             }
 

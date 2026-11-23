@@ -21,8 +21,7 @@ impl WTypedContext {
                 {
                     if let Some(generics) = &path.segments[1].generics {
                         if generics.len() == 1 {
-                            if let WType::Number(width, _span) = self.wir_type(generics[0].clone())
-                            {
+                            if let WType::Number(width, _span) = self.wir_type(generics[0]) {
                                 return Ok(IGeneralType::Normal(IType {
                                     reference: IrReference::None,
                                     inner: IElementaryType::Bitvector(width),
@@ -38,10 +37,8 @@ impl WTypedContext {
                             if let (
                                 WType::Number(index_width, _),
                                 WType::Number(element_width, _),
-                            ) = (
-                                self.wir_type(generics[0].clone()),
-                                self.wir_type(generics[1].clone()),
-                            ) {
+                            ) = (self.wir_type(generics[0]), self.wir_type(generics[1]))
+                            {
                                 return Ok(IGeneralType::Normal(IType {
                                     reference: IrReference::None,
                                     inner: IElementaryType::Array(IrTypeArray {
@@ -57,7 +54,7 @@ impl WTypedContext {
                 if path.matches_absolute(&["mck", "forward", "PhiArg"]) {
                     if let Some(generics) = &path.segments[2].generics {
                         if generics.len() == 1 {
-                            let inner = self.wir_type(generics[0].clone());
+                            let inner = self.wir_type(generics[0]);
                             let inner = self.lower_type(inner.clone())?;
                             let inner = match inner {
                                 IGeneralType::Normal(ty) => ty,
@@ -74,7 +71,7 @@ impl WTypedContext {
                 if path.matches_absolute(&["mck", "concr", "PanicResult"]) {
                     if let Some(generics) = &path.segments[2].generics {
                         if generics.len() == 1 {
-                            let inner = self.wir_type(generics[0].clone());
+                            let inner = self.wir_type(generics[0]);
                             let inner = self.lower_type(inner.clone())?;
                             let inner = match inner {
                                 IGeneralType::Normal(ty) => ty,

@@ -98,14 +98,14 @@ impl super::WInferenceContext {
                         if let Some(field) = base_def.def.fields.get(&expr_field.member) {
                             // TODO: dereference
                             eprintln!("Member type: {:?}", field);
-                            self.add_eq_constraint(fn_index, left_ty.clone(), field.ty.clone());
+                            self.add_eq_constraint(fn_index, left_ty, field.ty);
                             return Ok(());
                         }
                     }
                 }
             }
             WExpr::Struct(expr_struct) => {
-                self.add_eq_constraint(fn_index, left_ty, expr_struct.ty.clone());
+                self.add_eq_constraint(fn_index, left_ty, expr_struct.ty);
 
                 let struct_ty = &self.types[expr_struct.ty.index()];
 
@@ -122,7 +122,7 @@ impl super::WInferenceContext {
                                 .expect("Member should be in structure");
 
                             let value_ty = types.get(value).expect("Struct value should be typed");
-                            self.add_eq_constraint(fn_index, field.ty.clone(), value_ty.clone());
+                            self.add_eq_constraint(fn_index, field.ty, *value_ty);
                         }
                     }
 
@@ -195,7 +195,7 @@ impl super::WInferenceContext {
                     | IrStdBinaryOp::Div
                     | IrStdBinaryOp::Rem => {
                         // constrain both inputs to output
-                        self.add_eq_constraint(fn_index, left_ty.clone(), a_ty);
+                        self.add_eq_constraint(fn_index, left_ty, a_ty);
                         self.add_eq_constraint(fn_index, left_ty, b_ty);
                     }
                 }
@@ -247,7 +247,7 @@ impl super::WInferenceContext {
                 };
 
                 // constrain the output to be a bitvector of the given width
-                self.add_eq_constraint(fn_index, left_ty.clone(), bitvector_ty);
+                self.add_eq_constraint(fn_index, left_ty, bitvector_ty);
                 return Ok(true);
             }
 
@@ -316,7 +316,7 @@ impl super::WInferenceContext {
                             let ty = WType::Path(path);
                             let type_id = self.known_type_id(ty);
 
-                            self.add_eq_constraint(fn_index, left_ty.clone(), type_id);
+                            self.add_eq_constraint(fn_index, left_ty, type_id);
                         }
                         return Ok(true);
                     }
@@ -353,7 +353,7 @@ impl super::WInferenceContext {
                 if let Some(generics) = &segments[2].generics {
                     if generics.arguments.len() == 1 {
                         // add constraint for the left type
-                        let into_ty = generics.arguments[0].clone();
+                        let into_ty = generics.arguments[0];
                         eprintln!("Adding Into constraint: {:?} == {:?}", left_ty, into_ty);
                         self.add_eq_constraint(fn_index, left_ty, into_ty);
                     }
@@ -420,10 +420,8 @@ impl super::WInferenceContext {
                 ));
             }
 
-            let output_ty = signature.output.clone();
-
             // constrain left with output
-            let mut constraints = vec![(left_ty, output_ty)];
+            let mut constraints = vec![(left_ty, signature.output)];
 
             // constrain each argument
             for (arg_ident, arg) in call.args.iter().zip(signature.inputs.iter()) {
@@ -431,7 +429,7 @@ impl super::WInferenceContext {
                 match arg_ident {
                     WCallArg::Ident(ident) => {
                         let arg_ty = get_type(types, ident)?;
-                        constraints.push((arg_ty, constrain_ty.clone()));
+                        constraints.push((arg_ty, *constrain_ty));
                     }
                     WCallArg::Literal(_lit) => {
                         // TODO: constrain literal call argument
@@ -455,12 +453,11 @@ impl super::WInferenceContext {
 }
 
 fn get_type(types: &BTreeMap<WIdent, WTypeId>, ident: &WIdent) -> Result<WTypeId, Error> {
-    if let Some(global_ty) = types.get(ident) {
-        return Ok(global_ty.clone());
+    match types.get(ident) {
+        Some(ty) => Ok(*ty),
+        None => Err(Error::new(
+            ErrorType::UndefinedVariable(ident.name().to_string()),
+            ident.span(),
+        )),
     }
-
-    Err(Error::new(
-        ErrorType::UndefinedVariable(ident.name().to_string()),
-        ident.span(),
-    ))
 }
