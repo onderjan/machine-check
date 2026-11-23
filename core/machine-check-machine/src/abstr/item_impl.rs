@@ -4,12 +4,10 @@ use crate::{
     abstr::{WAbstrItemImplTrait, YAbstr, YAbstrIfPolarity},
     wir::{
         WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody,
-        WItemImpl, WItemImplTrait, WPath, WPathSegment, WSpan, WSsaLocal, WStmt,
-        WStmtAssign, WStmtIf, YSsa,
+        WItemImpl, WItemImplTrait, WPath, WPathSegment, WSpan, WSsaLocal, WStmt, WStmtAssign,
+        WStmtIf, YSsa,
     },
 };
-
-mod used_open;
 
 pub fn preprocess_item_impl(item_impl: &WItemImpl<YSsa>) -> Option<WPath> {
     let Some(WItemImplTrait::Machine(_)) = item_impl.trait_ else {

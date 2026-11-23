@@ -84,11 +84,6 @@ pub fn process_property<M: FullMachine, D>(
 
     let global_ident_types = machine.state().fields.clone();
 
-    /*global_ident_types.insert(
-        IIdent::new(String::from("__panic"), ISpan::Unspecified),
-        IElementaryType::Bitvector(32),
-    );*/
-
     let mut global_basic_types = IndexMap::new();
 
     let mut ctx = WOuterContext::new();

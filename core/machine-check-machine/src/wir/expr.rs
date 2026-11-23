@@ -218,31 +218,3 @@ impl<CF: IntoTypedSyn<Expr> + Debug> Debug for WExpr<CF> {
         }
     }
 }
-
-/*
-impl WExpr<WExprLowCall> {
-    pub fn idents(&self) -> Vec<WIdent> {
-        match self {
-            WExpr::Move(ident) => {
-                vec![ident.clone()]
-            }
-            WExpr::Call(call) => call.idents(),
-            WExpr::Field(expr_field) => {
-                vec![expr_field.base.clone(), expr_field.member.clone()]
-            }
-            WExpr::Struct(expr_struct) => expr_struct
-                .fields
-                .iter()
-                .map(|(_name, member)| member.clone())
-                .collect(),
-            WExpr::Reference(expr_reference) => match expr_reference {
-                WExprReference::Ident(ident) => vec![ident.clone()],
-                WExprReference::Field(expr_field) => {
-                    vec![expr_field.base.clone(), expr_field.member.clone()]
-                }
-            },
-            WExpr::Lit(..) => vec![],
-        }
-    }
-}
-*/
