@@ -1,5 +1,5 @@
 use machine_check_common::{
-    ir_common::{IrMckBinaryOp, IrMckUnaryOp, IrStdBinaryOp, IrStdUnaryOp},
+    ir_common::{IrMckBinaryOp, IrMckUnaryOp, IrStdBinaryOp, IrStdUnaryOp, IrTypeArray},
     Signedness,
 };
 use mck::{concr::ConcreteBitvector, misc::RBound};
@@ -45,6 +45,49 @@ impl super::FnLowerer<'_> {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if call
+            .fn_path
+            .matches_absolute(&["machine_check", "BitvectorArray", "new_filled"])
+            && call.args.len() == 1
+        {
+            if let (WCallArg::Ident(arg), Some(generics)) =
+                (&call.args[0], &call.fn_path.segments[1].generics)
+            {
+                if generics.arguments.len() == 2 {
+                    let index_width_ty = &generics.arguments[0];
+                    let element_width_ty = &generics.arguments[1];
+
+                    let WType::Number(index_width, _) = self
+                        .ctx
+                        .types
+                        .get(index_width_ty.index())
+                        .cloned()
+                        .expect("Index width type should be present")
+                    else {
+                        panic!("new_filled index width should be a number");
+                    };
+                    let WType::Number(element_width, _) = self
+                        .ctx
+                        .types
+                        .get(element_width_ty.index())
+                        .cloned()
+                        .expect("Element width type should be present")
+                    else {
+                        panic!("new_filled element width should be a number");
+                    };
+
+                    let array = IrTypeArray {
+                        index_width,
+                        element_width,
+                    };
+                    return Ok(WExpr::Call(WExprLowCall::MckNew(WMckNew::BitvectorArray(
+                        array,
+                        arg.clone(),
+                    ))));
                 }
             }
         }

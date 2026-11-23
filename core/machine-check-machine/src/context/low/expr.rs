@@ -63,6 +63,10 @@ impl WExpr<WExprLowCall> {
                 }
                 WExprLowCall::MckNew(mck_new) => IExpr::Call(IExprCall::MckNew(match mck_new {
                     WMckNew::Bitvector(bitvector) => IMckNew::Bitvector(bitvector),
+                    WMckNew::BitvectorArray(ir_type_array, element) => {
+                        let element = from_variable_map(element, fn_data)?;
+                        IMckNew::BitvectorArray(ir_type_array, element)
+                    }
                 })),
                 WExprLowCall::Phi(phi) => {
                     let condition = from_variable_map(phi.condition, fn_data)?;

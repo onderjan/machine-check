@@ -316,9 +316,10 @@ impl LocalVisitor<'_> {
                 }
             }
             WExprLowCall::MckNew(call) => match call {
-                WMckNew::Bitvector(_value) => {} /*WMckNew::BitvectorArray(_ty, from) => {
-                                                     self.process_ident(from);
-                                                 }*/
+                WMckNew::Bitvector(_value) => {}
+                WMckNew::BitvectorArray(_, element) => {
+                    self.process_ident(element);
+                }
             },
             /*WExprLowCall::BooleanNew(_) => {
                 // no ident, do nothing

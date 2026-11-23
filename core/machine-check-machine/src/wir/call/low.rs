@@ -1,3 +1,4 @@
+use machine_check_common::ir_common::IrTypeArray;
 use proc_macro2::Span;
 use std::fmt::Debug;
 use syn::{
@@ -46,7 +47,7 @@ pub struct WPhiTaken {
 #[derive(Clone, Hash, Debug, PartialEq, Eq)]
 pub enum WMckNew {
     Bitvector(mck::concr::ConcreteBitvector<mck::misc::RBound>),
-    //BitvectorArray(IrTypeArray, WIdent),
+    BitvectorArray(IrTypeArray, WIdent),
 }
 
 #[derive(Clone, Hash, Debug, PartialEq, Eq)]
@@ -103,7 +104,7 @@ pub const BOOLEAN_NEW: &str = "::mck::forward::Boolean::new";*/
 pub const MCK_UEXT: &str = "::mck::forward::Ext::uext";
 pub const MCK_SEXT: &str = "::mck::forward::Ext::sext";
 pub const MCK_BITVECTOR_NEW: &str = "::mck::forward::Bitvector::new";
-//pub const MCK_BITVECTOR_ARRAY_NEW: &str = "::mck::forward::Array::new_filled";
+pub const MCK_BITVECTOR_ARRAY_NEW: &str = "::mck::forward::Array::new_filled";
 
 pub const STD_CLONE: &str = "::std::clone::Clone::clone";
 /*pub const STD_INTO: &str = "::std::convert::Into::into";
@@ -122,9 +123,6 @@ impl IntoTypedSyn<Expr> for WExprLowCall {
         let (func_path, func_args) = match self {
             WExprLowCall::Call(call) => {
                 return call.into_typed_syn(type_fn);
-                /*let func = call.fn_path.into();
-                let args = Punctuated::from_iter(call.args.iter().map(|arg| arg.into() ));
-                (func, args)*/
             }
             WExprLowCall::MckUnary(unary) => {
                 (unary.op.to_string(), convert_args(vec![unary.operand]))
@@ -182,7 +180,41 @@ impl IntoTypedSyn<Expr> for WExprLowCall {
                                 }),
                             ]),
                         )
-                    } //WMckNew::BitvectorArray(_array, _element) => todo!("Mck array"),
+                    }
+                    WMckNew::BitvectorArray(_array, element) => {
+                        let cbound = Path {
+                            leading_colon: Some(Token![::](span)),
+                            segments: Punctuated::from_iter([
+                                PathSegment {
+                                    ident: Ident::new("mck", span),
+                                    arguments: PathArguments::None,
+                                },
+                                PathSegment {
+                                    ident: Ident::new("misc", span),
+                                    arguments: PathArguments::None,
+                                },
+                                PathSegment {
+                                    ident: Ident::new("CBound", span),
+                                    arguments: PathArguments::None,
+                                },
+                            ]),
+                        };
+                        (
+                            MCK_BITVECTOR_ARRAY_NEW.to_string(),
+                            Punctuated::<Expr, Comma>::from_iter([
+                                Expr::Path(ExprPath {
+                                    attrs: Vec::new(),
+                                    qself: None,
+                                    path: element.into(),
+                                }),
+                                Expr::Path(ExprPath {
+                                    attrs: Vec::new(),
+                                    qself: None,
+                                    path: cbound,
+                                }),
+                            ]),
+                        )
+                    }
                 }
             }
             //WExprLowCall::BooleanNew(value) => todo!("value"),

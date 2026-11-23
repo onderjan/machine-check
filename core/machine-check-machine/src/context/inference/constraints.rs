@@ -48,13 +48,15 @@ impl super::WInferenceContext {
         eprintln!("Resolving assignment constraint: {:?}", assign);
         let left = match &assign.left {
             WIndexedIdent::Indexed(_wident, _wident1) => {
-                todo!("Constraints for indexed left")
+                //todo!("Constraints for indexed left")
+                return Ok(());
             }
             WIndexedIdent::NonIndexed(ident) => ident,
         };
         let right = match &assign.right {
             WIndexedExpr::Indexed(_base_expr, _ident) => {
-                todo!("Constraints for indexed right")
+                //todo!("Constraints for indexed right")
+                return Ok(());
             }
             WIndexedExpr::NonIndexed(expr) => expr,
         };
@@ -246,6 +248,17 @@ impl super::WInferenceContext {
 
                 // constrain the output to be a bitvector of the given width
                 self.add_eq_constraint(fn_index, left_ty.clone(), bitvector_ty);
+                return Ok(true);
+            }
+
+            if segments[0].ident.name() == "machine_check"
+                && segments[1].ident.name() == "BitvectorArray"
+                && segments[2].ident.name() == "new_filled"
+                && call.args.len() == 1
+            {
+                eprintln!("Making new filled {:?}", call);
+
+                // TODO: add constraints
                 return Ok(true);
             }
 
