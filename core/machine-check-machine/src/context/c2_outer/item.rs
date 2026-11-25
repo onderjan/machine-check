@@ -2,20 +2,53 @@ use indexmap::IndexMap;
 use proc_macro2::Span;
 use syn::{
     parse::Parser, punctuated::Punctuated, visit::Visit, Fields, Generics, Ident, ImplItem,
-    ImplItemType, ItemImpl, ItemStruct, Path, Token, Type, Visibility,
+    ImplItemType, ItemImpl, ItemStruct, ItemTrait, Path, Token, TraitItem, Type, Visibility,
 };
 
 use crate::{
     context::{c2_outer::attribute::AttributeDisallower, WOuterContext},
     util::path_matches_global_names,
     wir::{
-        WField, WIdent, WImplItemType, WItemImpl, WItemImplTrait, WItemStruct, WSpan, WVisibility,
-        YBuild,
+        WField, WIdent, WImplItemType, WItemImpl, WItemImplTrait, WItemStruct, WItemTrait, WSpan,
+        WVisibility, YBuild,
     },
     Error, ErrorType, Errors,
 };
 
 impl WOuterContext {
+    pub fn fold_item_trait(&mut self, item: ItemTrait) -> Result<WItemTrait, Errors> {
+        // TODO: reject unsupported
+
+        let mut fns = Vec::new();
+
+        let mut errors = Vec::new();
+
+        let visibility = Self::fold_visibility(item.vis)?;
+
+        let self_ident = WIdent::from_syn_ident(item.ident);
+
+        for trait_item in item.items {
+            let trait_item_span = WSpan::from_syn(&trait_item);
+            let err_msg = match trait_item {
+                TraitItem::Fn(impl_item) => {
+                    fns.push(self.fold_trait_fn(impl_item));
+                    None
+                }
+                _ => Some("Trait item kind"),
+            };
+            if let Some(err_msg) = err_msg {
+                errors.push(Error::unsupported_construct(err_msg, trait_item_span));
+            }
+        }
+        let fns = Errors::flat_result(fns)?;
+
+        Ok(WItemTrait {
+            visibility,
+            ident: self_ident,
+            fns,
+        })
+    }
+
     pub fn fold_item_struct(&mut self, mut item: ItemStruct) -> Result<WItemStruct, Errors> {
         let item_span = WSpan::from_syn(&item);
         if item.generics != Generics::default() {
@@ -53,7 +86,7 @@ impl WOuterContext {
                         };
 
                         for parsed_path in parsed {
-                            derives.push(self.fold_partial_path(parsed_path)?);
+                            derives.push(self.fold_partial_path(parsed_path, None)?);
                         }
                         allowed = true;
                     } else if meta.path.is_ident("allow") {
@@ -119,7 +152,7 @@ impl WOuterContext {
             let visibility = Self::fold_visibility(field.vis)?;
             let field_ident = WIdent::from_syn_ident(field_ident);
             let field = self
-                .total_syn_type_id(field.ty)
+                .total_syn_type_id(field.ty, None)
                 .map(|ty| (field_ident, WField { visibility, ty }));
 
             fields.push(field);
@@ -181,15 +214,14 @@ impl WOuterContext {
 
         let mut errors = Vec::new();
 
-        let self_ty = match *item.self_ty.clone() {
-            Type::Path(type_path) => self.fold_partial_path(type_path.path.clone())?,
-            _ => {
-                return Err(Errors::single(Error::unsupported_syn_construct(
-                    "Non-path self type",
-                    &item.self_ty,
-                )));
-            }
-        };
+        if !matches!(*item.self_ty.clone(), Type::Path(_)) {
+            return Err(Errors::single(Error::unsupported_syn_construct(
+                "Non-path self type",
+                &item.self_ty,
+            )));
+        }
+
+        let self_ty = self.total_syn_type_id(*item.self_ty.clone(), None)?;
 
         for impl_item in item.items {
             let impl_item_span = WSpan::from_syn(&impl_item);
@@ -199,8 +231,7 @@ impl WOuterContext {
                     None
                 }
                 ImplItem::Fn(impl_item) => {
-                    impl_item_fns
-                        .push(self.fold_impl_item_fn(impl_item, (item.self_ty.as_ref(), &self_ty)));
+                    impl_item_fns.push(self.fold_impl_item_fn(impl_item, self_ty));
                     None
                 }
                 ImplItem::Const(_) => Some("Associated consts"),
@@ -244,7 +275,7 @@ impl WOuterContext {
         Ok(WImplItemType {
             visibility,
             left_ident: WIdent::from_syn_ident(impl_item.ident),
-            right_path: self.fold_partial_path(ty.path)?,
+            right_path: self.fold_partial_path(ty.path, None)?,
         })
     }
 

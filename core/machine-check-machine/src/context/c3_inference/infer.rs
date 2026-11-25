@@ -129,15 +129,25 @@ impl WInferenceContext {
 
     fn into_total(self) -> Result<WTypedContext, Error> {
         let mut types = Vec::new();
+        let WInferenceType::Inferred(stand_in) = self.types[self.boolean_type_id.index()].clone()
+        else {
+            panic!("Stand-in type should be inferred");
+        };
         for ty in self.types {
             let span = ty.span();
-            match ty.try_into_total() {
-                Ok(ty) => types.push(ty),
-                Err(()) => {
+
+            let ty = match ty {
+                WInferenceType::Inferred(ty) => ty,
+                WInferenceType::Infer(_span) => {
                     eprintln!("Inference failed on {:#?}", self.definitions);
                     return Err(Error::new(ErrorType::InferenceFailure, span));
                 }
-            }
+                WInferenceType::Generic(_span) => {
+                    // TODO: generic type
+                    stand_in.clone()
+                }
+            };
+            types.push(ty);
         }
 
         Ok(WTypedContext::new(
@@ -152,6 +162,9 @@ impl WInferenceContext {
 fn join_type(lhs: &WInferenceType, rhs: &WInferenceType) -> Result<WInferenceType, Error> {
     let span = lhs.span();
     match (lhs, rhs) {
+        (WInferenceType::Generic(span), _) | (_, WInferenceType::Generic(span)) => {
+            Ok(WInferenceType::Generic(*span))
+        }
         (WInferenceType::Infer(_), ty) | (ty, WInferenceType::Infer(_)) => Ok(ty.clone()),
         (WInferenceType::Inferred(lhs), WInferenceType::Inferred(rhs)) => {
             let result = match (lhs, rhs) {

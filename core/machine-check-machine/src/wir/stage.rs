@@ -7,7 +7,7 @@ use crate::wir::{
     WItemFnBody, WItemImplTrait, WMacroableStmt, WSsaLocal, WStmt, WSynBlock, WTacLocal, WTypeId,
 };
 
-pub trait YStage: Clone + PartialEq + Eq {
+pub trait YStage: Clone + PartialEq + Eq + Debug {
     type Local: IntoTypedSyn<Local> + Clone + Debug + Hash;
     type ItemImplTrait: IntoTypedSyn<Path> + Clone + Debug + Hash;
 

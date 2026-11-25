@@ -41,6 +41,7 @@ pub enum WType {
 pub enum WInferenceType {
     Inferred(WType),
     Infer(WSpan),
+    Generic(WSpan),
 }
 
 impl WTypePath {
@@ -113,13 +114,7 @@ impl WInferenceType {
         match self {
             WInferenceType::Inferred(ty) => ty.span(),
             WInferenceType::Infer(span) => *span,
-        }
-    }
-
-    pub fn try_into_total(self) -> Result<WType, ()> {
-        match self {
-            WInferenceType::Inferred(ty) => Ok(ty),
-            WInferenceType::Infer(_span) => Err(()),
+            WInferenceType::Generic(span) => *span,
         }
     }
 }
@@ -186,6 +181,7 @@ impl Debug for WInferenceType {
         match self {
             Self::Inferred(ty) => Debug::fmt(&ty, f),
             Self::Infer(_span) => write!(f, "_"),
+            Self::Generic(_span) => write!(f, "T"),
         }
     }
 }

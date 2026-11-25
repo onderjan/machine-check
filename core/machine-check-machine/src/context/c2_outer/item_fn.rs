@@ -1,19 +1,24 @@
 use proc_macro2::Span;
-use syn::{
-    visit::Visit, FnArg, Generics, Ident, ImplItemFn, ItemFn, Pat, Signature, Type, TypeReference,
-};
+use syn::{visit::Visit, FnArg, Generics, Ident, ImplItemFn, ItemFn, Pat, Signature, TraitItemFn};
 
 use crate::{
     context::{c2_outer::attribute::AttributeDisallower, WOuterContext},
-    wir::{WFnArg, WFnSignature, WIdent, WItemFn, WPath, WSpan, WSynBlock, YBuild},
+    wir::{WFnArg, WFnSignature, WIdent, WItemFn, WSpan, WSynBlock, WTraitItemFn, WTypeId, YBuild},
     Error, ErrorType, Errors,
 };
 
 impl WOuterContext {
+    pub fn fold_trait_fn(&mut self, trait_fn: TraitItemFn) -> Result<WTraitItemFn, Errors> {
+        let ty = self.generic_id(WSpan::from_syn(&trait_fn));
+        let signature = self.fold_signature(Some(ty), trait_fn.sig)?;
+
+        Ok(WTraitItemFn { signature })
+    }
+
     pub fn fold_impl_item_fn(
         &mut self,
         mut impl_item_fn: ImplItemFn,
-        self_ty: (&Type, &WPath),
+        self_ty: WTypeId,
     ) -> Result<WItemFn<YBuild>, Errors> {
         if impl_item_fn.defaultness.is_some() {
             return Err(Errors::single(Error::unsupported_syn_construct(
@@ -54,7 +59,7 @@ impl WOuterContext {
 
     fn fold_signature(
         &mut self,
-        self_ty: Option<(&Type, &WPath)>,
+        self_ty: Option<WTypeId>,
         signature: Signature,
     ) -> Result<WFnSignature, Errors> {
         if signature.constness.is_some() {
@@ -111,7 +116,7 @@ impl WOuterContext {
                     signature_span,
                 )))
             }
-            syn::ReturnType::Type(_rarrow, ty) => self.total_syn_type_id(*ty)?,
+            syn::ReturnType::Type(_rarrow, ty) => self.total_syn_type_id(*ty, self_ty)?,
         };
         Ok(WFnSignature {
             ident: WIdent::from_syn_ident(signature.ident),
@@ -120,14 +125,10 @@ impl WOuterContext {
         })
     }
 
-    fn fold_fn_arg(
-        &mut self,
-        self_ty: Option<(&Type, &WPath)>,
-        fn_arg: FnArg,
-    ) -> Result<WFnArg, Error> {
+    fn fold_fn_arg(&mut self, self_ty: Option<WTypeId>, fn_arg: FnArg) -> Result<WFnArg, Error> {
         let fn_arg = match &fn_arg {
             syn::FnArg::Receiver(receiver) => {
-                let Some(self_ty) = &self_ty else {
+                let Some(self_ty) = self_ty else {
                     return Err(Error::new(
                         ErrorType::IllegalConstruct(String::from(
                             "Self argument in non-impl function",
@@ -136,8 +137,7 @@ impl WOuterContext {
                     ));
                 };
 
-                let self_ty = if let Some((reference_and, reference_lifetime)) = &receiver.reference
-                {
+                let self_ty = if let Some((_, reference_lifetime)) = &receiver.reference {
                     if let Some(lifetime) = &reference_lifetime {
                         return Err(Error::new(
                             ErrorType::IllegalConstruct(String::from("Lifetime")),
@@ -146,14 +146,9 @@ impl WOuterContext {
                     };
 
                     // make the self type into a reference
-                    Type::Reference(TypeReference {
-                        and_token: *reference_and,
-                        lifetime: None,
-                        mutability: None,
-                        elem: Box::new(self_ty.0.clone()),
-                    })
+                    self.reference_id(self_ty)
                 } else {
-                    self_ty.0.clone()
+                    self_ty
                 };
 
                 if let Some(mutability) = &receiver.mutability {
@@ -167,8 +162,6 @@ impl WOuterContext {
 
                 // do not scope self, it is unnecessary
                 let self_ident = WIdent::new(String::from("self"), receiver_span);
-
-                let self_ty = self.total_syn_type_id(self_ty)?;
 
                 WFnArg {
                     ident: self_ident,
@@ -185,7 +178,7 @@ impl WOuterContext {
                 };
 
                 let original_ident = WIdent::from_syn_ident(pat_ident.ident);
-                let ty = self.total_syn_type_id(*pat_type.ty)?;
+                let ty = self.total_syn_type_id(*pat_type.ty, self_ty)?;
 
                 WFnArg {
                     ident: original_ident,

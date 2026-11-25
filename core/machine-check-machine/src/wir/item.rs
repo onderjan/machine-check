@@ -7,13 +7,18 @@ use syn::{
     punctuated::Punctuated,
     token::{Brace, Bracket, Comma, Paren},
     Attribute, Field, FieldsNamed, Generics, Ident, ImplItem, ImplItemFn, ItemImpl, ItemStruct,
-    MetaList, Path, PathSegment, Token, Type, TypePath, Visibility,
+    MetaList, Path, PathSegment, Token, Type, Visibility,
 };
 use syn_path::path;
 
 use crate::wir::{WFnSignature, WPath, WSpan, WTypeId};
 
 use super::{IntoTypedSyn, WIdent, WImplItemType, YStage};
+
+#[derive(Clone, Debug, Hash)]
+pub struct WTraitItemFn {
+    pub signature: WFnSignature,
+}
 
 #[derive(Clone, Debug, Hash)]
 pub struct WItemFn<Y: YStage> {
@@ -28,6 +33,13 @@ pub struct WItemStruct {
     pub derives: Vec<WPath>,
     pub ident: WIdent,
     pub fields: IndexMap<WIdent, WField>,
+}
+
+#[derive(Clone, Debug, Hash)]
+pub struct WItemTrait {
+    pub visibility: WVisibility,
+    pub ident: WIdent,
+    pub fns: Vec<WTraitItemFn>,
 }
 
 #[derive(Clone, Debug)]
@@ -50,7 +62,7 @@ pub struct WField {
 
 #[derive(Clone, Debug, Hash)]
 pub struct WItemImpl<Y: YStage> {
-    pub self_ty: WPath,
+    pub self_ty: WTypeId,
     pub trait_: Option<Y::ItemImplTrait>,
     pub impl_item_fns: Vec<WItemFn<Y>>,
     pub impl_item_types: Vec<WImplItemType>,
@@ -163,6 +175,8 @@ where
 
         let trait_path = self.trait_.map(|trait_| trait_.into_typed_syn(type_fn));
 
+        let self_ty = type_fn(self.self_ty);
+
         ItemImpl {
             attrs: Vec::new(),
             defaultness: None,
@@ -170,10 +184,7 @@ where
             impl_token: Token![impl](span),
             generics: Generics::default(),
             trait_: trait_path.map(|path| (None, path, Token![for](span))),
-            self_ty: Box::new(Type::Path(TypePath {
-                qself: None,
-                path: self.self_ty.into_typed_syn(type_fn),
-            })),
+            self_ty: Box::new(self_ty),
             brace_token: Brace::default(),
             items,
         }
@@ -185,7 +196,7 @@ where
     WItemFn<Y>: IntoTypedSyn<ImplItemFn>,
 {
     pub fn span(&self) -> WSpan {
-        self.self_ty.span()
+        WSpan::call_site()
     }
 }
 

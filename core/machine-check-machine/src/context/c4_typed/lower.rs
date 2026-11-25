@@ -18,6 +18,9 @@ mod ty;
 
 impl WTypedContext {
     pub fn lower(mut self) -> Result<WLowContext, Errors> {
+        // remove base first
+        self.definitions.remove_base();
+
         let mut fn_outputs = Vec::new();
         for item_fn in self.definitions.functions() {
             fn_outputs.push(item_fn.signature.output);

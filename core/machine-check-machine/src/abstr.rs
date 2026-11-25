@@ -7,15 +7,12 @@ use crate::{
     context::WLowContext,
     util::create_angle_bracketed_path_arguments,
     wir::{
-        IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WPath,
-        WSsaLocal, WStmt, WTypeId, YIfPolarity, YSsa, YStage,
+        IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WSpan,
+        WSsaLocal, WStmt, WStrippedPath, WTypeId, YIfPolarity, YSsa, YStage,
     },
 };
 
-use self::{
-    item_impl::{preprocess_item_impl, process_item_impl},
-    item_struct::process_item_struct,
-};
+use self::{item_impl::process_item_impl, item_struct::process_item_struct};
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct YAbstr;
@@ -48,7 +45,7 @@ impl YIfPolarity for YAbstrIfPolarity {}
 
 #[derive(Clone, Debug, Hash)]
 pub struct WAbstrItemImplTrait {
-    pub machine_type: WPath,
+    pub machine_type: WStrippedPath,
     pub trait_: WItemImplTrait,
 }
 
@@ -59,7 +56,7 @@ impl IntoTypedSyn<Path> for WAbstrItemImplTrait {
             false,
             vec![GenericArgument::Type(Type::Path(TypePath {
                 qself: None,
-                path: self.machine_type.clone().into_typed_syn(type_fn),
+                path: self.machine_type.clone().into_syn(),
             }))],
             self.machine_type.span().first(),
         );
@@ -75,7 +72,7 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
 
     let mut concrete_impls = Vec::new();
 
-    for (_datatype_path, datatype) in ctx.definitions().datatypes() {
+    for (datatype_path, datatype) in ctx.definitions().datatypes() {
         let (item_struct, other_impls) = process_item_struct(datatype.def.clone(), ctx);
 
         for (trait_, datatype_impl) in &datatype.impls {
@@ -91,14 +88,17 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
             }
 
             let item_impl: WItemImpl<YSsa> = WItemImpl {
-                self_ty: datatype.def.ident.clone().into_path(),
+                self_ty: datatype.ty,
                 trait_: trait_.clone(),
                 impl_item_fns,
                 impl_item_types,
             };
 
-            if let Some(ty) = preprocess_item_impl(&item_impl) {
-                machine_types.push(ty);
+            if let Some(WItemImplTrait::Machine(_)) = item_impl.trait_ {
+                let super_path =
+                    WStrippedPath::from_ident(WIdent::new("super".to_string(), WSpan::call_site()));
+                let path = super_path.join(datatype_path.clone());
+                machine_types.push(path);
             }
 
             let mut impl_item_fns = Vec::new();

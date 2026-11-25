@@ -156,11 +156,6 @@ impl WExprField {
 
         let member_span = self.member.span();
 
-        eprintln!(
-            "Member ident: {:?}, type: {:?}, fields: {:?}",
-            self.member, base_var_info.ty, fields
-        );
-
         let Some(member_index) = fields.get_index_of(&self.member) else {
             return Err(error(String::from("Unresolved field member"), member_span));
         };

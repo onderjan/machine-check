@@ -6,7 +6,14 @@ use syn::{
     UseTree,
 };
 
-use crate::{context::WOuterContext, wir::WSpan, Error, Errors};
+use crate::{
+    context::{
+        base::{base_items, base_path},
+        WOuterContext,
+    },
+    wir::{WSpan, WStrippedPath},
+    Error, Errors,
+};
 
 mod expand;
 mod macros;
@@ -37,7 +44,14 @@ impl WNameContext {
         self.items.retain(|item| !matches!(item, Item::Use(_)));
 
         let mut ctx = WOuterContext::new();
-        ctx.add_syn_items(self.items)?;
+        ctx.add_syn_items(base_path(), base_items())?;
+        ctx.add_syn_items(
+            WStrippedPath {
+                leading_colon: None,
+                segments: Vec::new(),
+            },
+            self.items,
+        )?;
         Ok(ctx)
     }
 

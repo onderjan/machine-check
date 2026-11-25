@@ -3,8 +3,8 @@ use proc_macro2::Span;
 use syn::{ImplItem, Item, ItemImpl, Token, Type, TypePath};
 
 use crate::wir::{
-    IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WStrippedPath,
-    WTypeId, YStage,
+    IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WItemTrait,
+    WStrippedPath, WTypeId, YStage,
 };
 
 #[derive(Debug, Clone, Copy, Hash)]
@@ -31,25 +31,33 @@ pub struct WDatatypeImpl {
 
 #[derive(Debug, Clone)]
 pub struct WDatatype {
+    pub ty: WTypeId,
     pub def: WItemStruct,
     pub impls: IndexMap<Option<WItemImplTrait>, WDatatypeImpl>,
 }
 
 #[derive(Debug, Clone)]
 pub struct WDefinitions<Y: YStage> {
+    traits: IndexMap<WStrippedPath, WItemTrait>,
     datatypes: IndexMap<WStrippedPath, WDatatype>,
     functions: Vec<WItemFn<Y>>,
 }
 
 impl<Y: YStage> WDefinitions<Y> {
-    pub fn new(datatypes: IndexMap<WStrippedPath, WDatatype>, functions: Vec<WItemFn<Y>>) -> Self {
+    pub fn empty() -> Self {
         Self {
-            datatypes,
-            functions,
+            traits: IndexMap::new(),
+            datatypes: IndexMap::new(),
+            functions: Vec::new(),
         }
     }
-    pub fn empty() -> Self {
-        Self::new(IndexMap::new(), Vec::new())
+
+    pub fn remove_base(&mut self) {
+        self.traits
+            .retain(|key, _value| key.leading_colon.is_none());
+        self.datatypes
+            .retain(|key, _value| key.leading_colon.is_none());
+        eprintln!("Removed base from {:#?}", self);
     }
 
     pub fn functions(&self) -> &Vec<WItemFn<Y>> {
@@ -72,15 +80,21 @@ impl<Y: YStage> WDefinitions<Y> {
         }
 
         Ok(WDefinitions {
+            traits: self.traits,
             datatypes: self.datatypes,
             functions,
         })
     }
 
-    pub fn add_struct(&mut self, path: WStrippedPath, def: WItemStruct) {
+    pub fn add_trait(&mut self, path: WStrippedPath, item: WItemTrait) {
+        self.traits.insert(path, item);
+    }
+
+    pub fn add_struct(&mut self, ty: WTypeId, path: WStrippedPath, def: WItemStruct) {
         self.datatypes.insert(
             path,
             WDatatype {
+                ty,
                 def,
                 impls: IndexMap::new(),
             },

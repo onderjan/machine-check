@@ -236,6 +236,32 @@ impl WStrippedPath {
                 .unwrap_or(WSpan::call_site())
         }
     }
+
+    pub fn join(mut self, mut suffix: Self) -> Self {
+        assert!(suffix.leading_colon.is_none());
+        self.segments.append(&mut suffix.segments);
+        self
+    }
+
+    pub fn into_syn(self) -> Path {
+        let leading_span = if let Some(leading_colon) = self.leading_colon {
+            leading_colon.first()
+        } else {
+            Span::call_site()
+        };
+        Path {
+            leading_colon: if self.leading_colon.is_some() {
+                Some(Token![::](leading_span))
+            } else {
+                None
+            },
+
+            segments: Punctuated::from_iter(self.segments.into_iter().map(|segment| PathSegment {
+                ident: segment.into(),
+                arguments: PathArguments::None,
+            })),
+        }
+    }
 }
 
 impl Debug for WStrippedPath {

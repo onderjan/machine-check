@@ -12,12 +12,22 @@ use crate::{
 };
 
 impl WOuterContext {
-    pub fn fold_partial_type(&mut self, ty: Type) -> Result<WInferenceType, Error> {
+    pub fn fold_partial_type(
+        &mut self,
+        ty: Type,
+        self_ty: Option<WTypeId>,
+    ) -> Result<WTypeId, Error> {
         let ty_span = WSpan::from_syn(&ty);
         match ty {
             Type::Path(type_path) => {
-                let type_path = self.fold_type_path(type_path)?;
-                Ok(WInferenceType::Inferred(WType::Path(type_path)))
+                let type_path = self.fold_type_path(type_path, self_ty)?;
+                if let Some(self_ty) = self_ty {
+                    if type_path.matches_relative(&["Self"]) {
+                        return Ok(self_ty);
+                    }
+                }
+                let ty = WInferenceType::Inferred(WType::Path(type_path));
+                Ok(self.partial_type_id(ty))
             }
             Type::Reference(type_reference) => {
                 let span = WSpan::from_syn(&type_reference);
@@ -33,15 +43,19 @@ impl WOuterContext {
                         ty_span,
                     ));
                 }
-                let inner = self.fold_partial_type(*type_reference.elem)?;
-                let inner = self.partial_type_id(inner);
-                Ok(WInferenceType::Inferred(WType::Reference(inner, span)))
+                let inner = self.fold_partial_type(*type_reference.elem, self_ty)?;
+                let ty = WInferenceType::Inferred(WType::Reference(inner, span));
+                Ok(self.partial_type_id(ty))
             }
             _ => Err(Error::unsupported_construct("Type", ty_span)),
         }
     }
 
-    pub fn fold_type_path(&mut self, type_path: TypePath) -> Result<WTypePath, Error> {
+    pub fn fold_type_path(
+        &mut self,
+        type_path: TypePath,
+        self_ty: Option<WTypeId>,
+    ) -> Result<WTypePath, Error> {
         if let Some(qself) = type_path.qself {
             return Err(Error::unsupported_construct(
                 "Qualified self",
@@ -49,7 +63,7 @@ impl WOuterContext {
             ));
         }
 
-        let path = self.fold_partial_path(type_path.path)?;
+        let path = self.fold_partial_path(type_path.path, self_ty)?;
 
         let mut segments = Vec::new();
         for segment in path.segments {
@@ -76,7 +90,11 @@ impl WOuterContext {
         })
     }
 
-    pub fn fold_partial_path(&mut self, path: Path) -> Result<WPath, Error> {
+    pub fn fold_partial_path(
+        &mut self,
+        path: Path,
+        self_ty: Option<WTypeId>,
+    ) -> Result<WPath, Error> {
         let leading_colon = path.leading_colon.map(|c| WSpan::from_syn(&c));
         let mut segments = Vec::new();
         for segment in path.segments.into_iter() {
@@ -90,7 +108,7 @@ impl WOuterContext {
             let generics = match segment.arguments {
                 PathArguments::None => None,
                 PathArguments::AngleBracketed(arguments) => {
-                    Some(self.fold_partial_path_arguments(arguments)?)
+                    Some(self.fold_partial_path_arguments(arguments, self_ty)?)
                 }
                 PathArguments::Parenthesized(parenthesized) => {
                     return Err(Error::unsupported_construct(
@@ -115,6 +133,7 @@ impl WOuterContext {
     fn fold_partial_path_arguments(
         &mut self,
         generics: AngleBracketedGenericArguments,
+        self_ty: Option<WTypeId>,
     ) -> Result<WPathGenerics, Error> {
         let turbofish = generics
             .colon2_token
@@ -133,7 +152,8 @@ impl WOuterContext {
                                 ));
                             };
 
-                            WInferenceType::Inferred(WType::Number(num, arg_span))
+                            let ty = WInferenceType::Inferred(WType::Number(num, arg_span));
+                            self.partial_type_id(ty)
                         }
                         _ => {
                             return Err(Error::unsupported_construct(
@@ -142,7 +162,10 @@ impl WOuterContext {
                             ))
                         }
                     },
-                    Expr::Infer(infer) => WInferenceType::Infer(WSpan::from_syn(&infer)),
+                    Expr::Infer(infer) => {
+                        let ty = WInferenceType::Infer(WSpan::from_syn(&infer));
+                        self.partial_type_id(ty)
+                    }
                     _ => {
                         return Err(Error::unsupported_construct(
                             "Non-literal const generic argument",
@@ -151,9 +174,10 @@ impl WOuterContext {
                     }
                 },
                 GenericArgument::Type(Type::Infer(infer)) => {
-                    WInferenceType::Infer(WSpan::from_syn(&infer))
+                    let ty = WInferenceType::Infer(WSpan::from_syn(&infer));
+                    self.partial_type_id(ty)
                 }
-                GenericArgument::Type(ty) => self.fold_partial_type(ty)?,
+                GenericArgument::Type(ty) => self.fold_partial_type(ty, self_ty)?,
                 _ => {
                     return Err(Error::unsupported_construct(
                         "Type of generic argument",
@@ -162,7 +186,7 @@ impl WOuterContext {
                 }
             };
 
-            arguments.push(self.partial_type_id(arg_result));
+            arguments.push(arg_result);
         }
         Ok(WPathGenerics {
             turbofish,

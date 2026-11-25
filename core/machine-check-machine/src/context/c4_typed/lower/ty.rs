@@ -11,8 +11,7 @@ use crate::{wir::WType, Error};
 
 impl WTypedContext {
     pub fn lower_type(&self, ty: WType) -> Result<IGeneralType, Error> {
-        let span = ty.span();
-        eprintln!("Lowering type {:?}", ty);
+        //eprintln!("Lowering type {:?}", ty);
         match ty {
             WType::Path(path) => {
                 if path.matches_absolute(&["machine_check", "Bitvector"])
@@ -94,13 +93,14 @@ impl WTypedContext {
 
                 let path = path.clone().without_generics();
 
-                if let Some(type_id) = self.definitions.datatype_id(&path) {
-                    eprintln!("Lowering {:?} to {:?}", path, type_id);
-                    return Ok(IGeneralType::Normal(IType {
-                        reference: IrReference::None,
-                        inner: IElementaryType::Struct(IStructId(type_id.index())),
-                    }));
-                }
+                let Some(type_id) = self.definitions.datatype_id(&path) else {
+                    panic!("Unknown type {:?}", path);
+                };
+                eprintln!("Lowering {:?} to {:?}", path, type_id);
+                Ok(IGeneralType::Normal(IType {
+                    reference: IrReference::None,
+                    inner: IElementaryType::Struct(IStructId(type_id.index())),
+                }))
             }
             WType::Reference(inner, _span) => {
                 let inner = self.wir_type(inner);
@@ -110,17 +110,15 @@ impl WTypedContext {
                     _ => panic!("Expected normal type as reference lowered, got {:?}", inner),
                 };
                 inner.reference = IrReference::Immutable;
-                return Ok(IGeneralType::Normal(inner));
+                Ok(IGeneralType::Normal(inner))
             }
             WType::Number(_num, _wspan) => {
                 // add something unused
-                return Ok(IGeneralType::Normal(IType {
+                Ok(IGeneralType::Normal(IType {
                     reference: IrReference::None,
                     inner: IElementaryType::Boolean,
-                }));
+                }))
             }
         }
-
-        Err(Error::unsupported_construct("Unknown type", span))
     }
 }
