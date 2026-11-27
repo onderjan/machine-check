@@ -93,7 +93,7 @@ impl WTypedContext {
 
                 let path = path.clone().without_generics();
 
-                let Some(type_id) = self.definitions.datatype_id(&path) else {
+                let Some(type_id) = self.definitions.type_id(&path) else {
                     panic!("Unknown type {:?}", path);
                 };
                 eprintln!("Lowering {:?} to {:?}", path, type_id);

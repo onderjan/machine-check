@@ -5,7 +5,7 @@ use crate::{
     },
     wir::{
         WDatatypeId, WExpr, WExprField, WExprLowCall, WExprReference, WExprStruct, WIdent, WMckNew,
-        WSpan,
+        WSpan, WTypeDef,
     },
     Error,
 };
@@ -134,11 +134,12 @@ impl WExprField {
 
                 let datatype_id = WDatatypeId::from_index(base_struct_id.0);
 
-                let Some((_base_ty_path, base_ty)) = ctx.definitions().datatype_by_id(datatype_id)
+                let Some((_base_ty_path, WTypeDef::Struct(base_ty))) =
+                    ctx.definitions().type_by_id(datatype_id)
                 else {
                     return unresolved_base();
                 };
-                base_ty.def.fields.clone()
+                base_ty.item.fields.clone()
             }
             IGeneralType::PhiArg(_) => {
                 panic!(
@@ -202,15 +203,17 @@ impl WExprStruct {
             });
         }
 
-        let base_ty = ctx.id_datatype(self.ty);
+        let WTypeDef::Struct(base_ty) = ctx.id_type_def(self.ty) else {
+            panic!("Struct expression should have struct type");
+        };
 
-        let num_fields = base_ty.def.fields.len();
+        let num_fields = base_ty.item.fields.len();
 
         let mut fields = vec![None; num_fields];
 
         for (field_key, field_value) in self.fields {
             let field_key_span = field_key.span();
-            let Some(member_index) = base_ty.def.fields.get_index_of(&field_key) else {
+            let Some(member_index) = base_ty.item.fields.get_index_of(&field_key) else {
                 return Err(error(String::from("Field not in struct"), field_key_span));
             };
 

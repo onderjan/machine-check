@@ -5,7 +5,7 @@ use machine_check_common::ir_common::IrStdBinaryOp;
 use crate::{
     wir::{
         WBlock, WCall, WCallArg, WExpr, WExprHighCall, WIdent, WIndexedExpr, WIndexedIdent,
-        WInferenceType, WMacroableStmt, WStmtAssign, WType, WTypeId, YTac,
+        WInferenceType, WMacroableStmt, WStmtAssign, WType, WTypeDef, WTypeId, YTac,
     },
     Error, ErrorType,
 };
@@ -92,10 +92,10 @@ impl super::WInferenceContext {
                 if let WInferenceType::Inferred(WType::Path(base_path)) = base_ty {
                     eprintln!("Field {:?}: base path {:?}", expr_field, base_path);
                     let base_path = base_path.clone().without_generics();
-                    let base_def = self.definitions.datatype(&base_path);
+                    let base_def = self.definitions.type_def(&base_path);
                     eprintln!("Base def: {:?}", base_def);
-                    if let Some(base_def) = base_def {
-                        if let Some(field) = base_def.def.fields.get(&expr_field.member) {
+                    if let Some(WTypeDef::Struct(base_def)) = base_def {
+                        if let Some(field) = base_def.item.fields.get(&expr_field.member) {
                             // TODO: dereference
                             eprintln!("Member type: {:?}", field);
                             self.add_eq_constraint(fn_index, left_ty, field.ty);
@@ -112,11 +112,13 @@ impl super::WInferenceContext {
                 if let WInferenceType::Inferred(WType::Path(struct_path)) = struct_ty {
                     // add member constraints, this resolves the constraint
                     let struct_path = struct_path.clone().without_generics();
-                    if let Some(struct_def) = self.definitions.datatype(&struct_path).cloned() {
+                    if let Some(WTypeDef::Struct(struct_def)) =
+                        self.definitions.type_def(&struct_path).cloned()
+                    {
                         eprintln!("Struct def: {:?}", struct_def);
                         for (member, value) in &expr_struct.fields {
                             let field = struct_def
-                                .def
+                                .item
                                 .fields
                                 .get(member)
                                 .expect("Member should be in structure");

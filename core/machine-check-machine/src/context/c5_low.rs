@@ -16,7 +16,7 @@ use syn::{
 };
 
 use crate::{
-    wir::{WDatatype, WDatatypeId, WDefinitions, WItemImplTrait, WTypeId, YSsa},
+    wir::{WDatatypeId, WDefinitions, WItemImplTrait, WTypeDef, WTypeId, YSsa},
     Error,
 };
 
@@ -44,7 +44,7 @@ impl WLowContext {
         &self.definitions
     }
 
-    pub fn id_datatype(&self, id: WTypeId) -> &WDatatype {
+    pub fn id_type_def(&self, id: WTypeId) -> &WTypeDef {
         let ty = self.id_type(id);
         assert!(matches!(ty.reference, IrReference::None));
         let IElementaryType::Struct(struct_id) = ty.inner else {
@@ -53,12 +53,12 @@ impl WLowContext {
 
         let def_id = WDatatypeId::from_index(struct_id.0);
 
-        let (_name, datatype) = self
+        let (_name, type_def) = self
             .definitions
-            .datatype_by_id(def_id)
+            .type_by_id(def_id)
             .expect("Datatype should be found by id");
 
-        datatype
+        type_def
     }
 
     pub fn id_general_type(&self, id: WTypeId) -> IGeneralType {
@@ -191,14 +191,14 @@ impl WLowContext {
                 Type::Path(TypePath { qself: None, path })
             }
             IElementaryType::Struct(struct_id) => {
-                let Some((_path, datatype)) = self
+                let Some((_path, WTypeDef::Struct(type_struct))) = self
                     .definitions
-                    .datatype_by_id(WDatatypeId::from_index(struct_id.0))
+                    .type_by_id(WDatatypeId::from_index(struct_id.0))
                 else {
                     todo!("Not a struct");
                 };
-                let path: Path = datatype
-                    .def
+                let path: Path = type_struct
+                    .item
                     .ident
                     .clone()
                     .into_path()
@@ -304,8 +304,11 @@ impl WLowContext {
 
         let mut structs = IndexMap::new();
 
-        for (_path, datatype) in self.definitions.datatypes() {
-            let item_struct = &datatype.def;
+        for (_path, type_def) in self.definitions.types() {
+            let WTypeDef::Struct(struct_def) = type_def else {
+                continue;
+            };
+            let item_struct = &struct_def.item;
             let mut fields = IndexMap::new();
             let mut fns = IndexMap::new();
 
@@ -316,7 +319,7 @@ impl WLowContext {
                 );
             }
 
-            for (impl_trait, datatype_impl) in &datatype.impls {
+            for (impl_trait, datatype_impl) in &struct_def.impls {
                 let trait_ = match impl_trait {
                     None => ITrait::Inherent,
                     Some(WItemImplTrait::Machine(_)) => ITrait::Machine,

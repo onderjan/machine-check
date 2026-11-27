@@ -30,33 +30,34 @@ pub struct WDatatypeImpl {
 }
 
 #[derive(Debug, Clone)]
-pub struct WDatatype {
+pub struct WStructDef {
     pub ty: WTypeId,
-    pub def: WItemStruct,
+    pub item: WItemStruct,
     pub impls: IndexMap<Option<WItemImplTrait>, WDatatypeImpl>,
 }
 
 #[derive(Debug, Clone)]
+pub enum WTypeDef {
+    Trait(WItemTrait),
+    Struct(WStructDef),
+}
+
+#[derive(Debug, Clone)]
 pub struct WDefinitions<Y: YStage> {
-    traits: IndexMap<WStrippedPath, WItemTrait>,
-    datatypes: IndexMap<WStrippedPath, WDatatype>,
+    types: IndexMap<WStrippedPath, WTypeDef>,
     functions: Vec<WItemFn<Y>>,
 }
 
 impl<Y: YStage> WDefinitions<Y> {
     pub fn empty() -> Self {
         Self {
-            traits: IndexMap::new(),
-            datatypes: IndexMap::new(),
+            types: IndexMap::new(),
             functions: Vec::new(),
         }
     }
 
     pub fn remove_base(&mut self) {
-        self.traits
-            .retain(|key, _value| key.leading_colon.is_none());
-        self.datatypes
-            .retain(|key, _value| key.leading_colon.is_none());
+        self.types.retain(|key, _value| key.leading_colon.is_none());
         eprintln!("Removed base from {:#?}", self);
     }
 
@@ -64,8 +65,8 @@ impl<Y: YStage> WDefinitions<Y> {
         &self.functions
     }
 
-    pub fn datatypes(&self) -> &IndexMap<WStrippedPath, WDatatype> {
-        &self.datatypes
+    pub fn types(&self) -> &IndexMap<WStrippedPath, WTypeDef> {
+        &self.types
     }
 
     pub fn map_functions<Z: YStage, E>(
@@ -80,24 +81,23 @@ impl<Y: YStage> WDefinitions<Y> {
         }
 
         Ok(WDefinitions {
-            traits: self.traits,
-            datatypes: self.datatypes,
+            types: self.types,
             functions,
         })
     }
 
     pub fn add_trait(&mut self, path: WStrippedPath, item: WItemTrait) {
-        self.traits.insert(path, item);
+        self.types.insert(path, WTypeDef::Trait(item));
     }
 
     pub fn add_struct(&mut self, ty: WTypeId, path: WStrippedPath, def: WItemStruct) {
-        self.datatypes.insert(
+        self.types.insert(
             path,
-            WDatatype {
+            WTypeDef::Struct(WStructDef {
                 ty,
-                def,
+                item: def,
                 impls: IndexMap::new(),
-            },
+            }),
         );
     }
 
@@ -115,7 +115,10 @@ impl<Y: YStage> WDefinitions<Y> {
         fn_name: WIdent,
         def: WItemFn<Y>,
     ) {
-        let datatype = &mut self.datatypes[datatype_id.0];
+        let WTypeDef::Struct(datatype) = &mut self.types[datatype_id.0] else {
+            panic!("Cannot add impl fn to trait");
+        };
+
         let datatype_impl = datatype.impls.entry(trait_).or_default();
         let fn_id = WFnId(self.functions.len());
         self.functions.push(def);
@@ -129,13 +132,16 @@ impl<Y: YStage> WDefinitions<Y> {
         assoc_name: WIdent,
         def: WImplItemType,
     ) {
-        let datatype = &mut self.datatypes[datatype_id.0];
+        let WTypeDef::Struct(datatype) = &mut self.types[datatype_id.0] else {
+            panic!("Cannot add assoc type to trait");
+        };
+
         let datatype_impl = datatype.impls.entry(trait_).or_default();
         datatype_impl.assoc_types.insert(assoc_name, def);
     }
 
-    pub fn datatype(&self, path: &WStrippedPath) -> Option<&WDatatype> {
-        self.datatypes.get(path)
+    pub fn type_def(&self, path: &WStrippedPath) -> Option<&WTypeDef> {
+        self.types.get(path)
     }
 
     pub fn function_by_id(&self, id: WFnId) -> &WItemFn<Y> {
@@ -145,26 +151,32 @@ impl<Y: YStage> WDefinitions<Y> {
     pub fn function_by_path(&self, mut path: WStrippedPath) -> Option<&WItemFn<Y>> {
         // pop the last path segment and find the datatype
         let last = path.segments.pop()?;
-        let datatype = self.datatype(&path)?;
+        let WTypeDef::Struct(datatype) = self.type_def(&path)? else {
+            panic!("Cannot add impl fn to trait");
+        };
         let inherent_impl = datatype.impls.get(&None)?;
         let fn_id = inherent_impl.functions.get(&last)?;
         Some(&self.functions[fn_id.0])
     }
 
-    pub fn datatype_by_id(&self, id: WDatatypeId) -> Option<(&WStrippedPath, &WDatatype)> {
-        self.datatypes.get_index(id.0)
+    pub fn type_by_id(&self, id: WDatatypeId) -> Option<(&WStrippedPath, &WTypeDef)> {
+        self.types.get_index(id.0)
     }
 
-    pub fn datatype_id(&self, path: &WStrippedPath) -> Option<WDatatypeId> {
-        self.datatypes.get_index_of(path).map(WDatatypeId)
+    pub fn type_id(&self, path: &WStrippedPath) -> Option<WDatatypeId> {
+        self.types.get_index_of(path).map(WDatatypeId)
     }
 
     pub fn into_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Vec<Item> {
         let mut items = Vec::new();
-        for (_datatype_path, datatype) in self.datatypes {
-            let ident = datatype.def.ident.clone();
-            items.push(Item::Struct(datatype.def.into_typed_syn(type_fn)));
-            for (impl_trait, datatype_impl) in datatype.impls {
+        for (_datatype_path, datatype) in self.types {
+            let WTypeDef::Struct(struct_type) = datatype else {
+                continue;
+            };
+
+            let ident = struct_type.item.ident.clone();
+            items.push(Item::Struct(struct_type.item.into_typed_syn(type_fn)));
+            for (impl_trait, datatype_impl) in struct_type.impls {
                 let mut impl_items = Vec::new();
 
                 for (_assoc_ident, assoc_type) in datatype_impl.assoc_types {

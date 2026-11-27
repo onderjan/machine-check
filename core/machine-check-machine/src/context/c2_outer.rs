@@ -192,7 +192,7 @@ impl WOuterContext {
             panic!("Impl type should be path")
         };
         let datatype_path = base.join(path.without_generics());
-        let Some(self_datatype) = self.definitions.datatype_id(&datatype_path) else {
+        let Some(self_datatype) = self.definitions.type_id(&datatype_path) else {
             return Err(Error::new(
                 ErrorType::IllegalConstruct(String::from("Unknown self type")),
                 item_impl.span(),

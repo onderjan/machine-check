@@ -8,7 +8,7 @@ use crate::{
     util::create_angle_bracketed_path_arguments,
     wir::{
         IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WSpan,
-        WSsaLocal, WStmt, WStrippedPath, WTypeId, YIfPolarity, YSsa, YStage,
+        WSsaLocal, WStmt, WStrippedPath, WTypeDef, WTypeId, YIfPolarity, YSsa, YStage,
     },
 };
 
@@ -72,10 +72,14 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
 
     let mut concrete_impls = Vec::new();
 
-    for (datatype_path, datatype) in ctx.definitions().datatypes() {
-        let (item_struct, other_impls) = process_item_struct(datatype.def.clone(), ctx);
+    for (datatype_path, datatype) in ctx.definitions().types() {
+        let WTypeDef::Struct(struct_type) = datatype else {
+            continue;
+        };
 
-        for (trait_, datatype_impl) in &datatype.impls {
+        let (item_struct, other_impls) = process_item_struct(struct_type.item.clone(), ctx);
+
+        for (trait_, datatype_impl) in &struct_type.impls {
             let mut impl_item_types = Vec::new();
             for (_type_name, impl_type) in &datatype_impl.assoc_types {
                 impl_item_types.push(impl_type.clone());
@@ -88,7 +92,7 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
             }
 
             let item_impl: WItemImpl<YSsa> = WItemImpl {
-                self_ty: datatype.ty,
+                self_ty: struct_type.ty,
                 trait_: trait_.clone(),
                 impl_item_fns,
                 impl_item_types,
