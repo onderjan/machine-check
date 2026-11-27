@@ -88,7 +88,7 @@ impl WOuterContext {
         }
         if signature.generics != Generics::default() {
             return Err(Errors::single(Error::unsupported_syn_construct(
-                "Generics",
+                "Generics in signature",
                 &signature.generics,
             )));
         }

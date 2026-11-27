@@ -237,7 +237,7 @@ impl WOuterContext {
         }
         if item.generics != Generics::default() {
             return Err(Errors::single(Error::unsupported_syn_construct(
-                "Generics",
+                "Generics in impl",
                 &item.generics,
             )));
         }
@@ -315,7 +315,7 @@ impl WOuterContext {
 
         if impl_item.generics != Generics::default() {
             return Err(Error::unsupported_syn_construct(
-                "Generics",
+                "Generics in type item",
                 &impl_item.generics,
             ));
         }
