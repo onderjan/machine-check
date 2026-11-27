@@ -142,8 +142,8 @@ impl WInferenceContext {
                     eprintln!("Inference failed on {:#?}", self.definitions);
                     return Err(Error::new(ErrorType::InferenceFailure, span));
                 }
-                WInferenceType::Generic(_span) => {
-                    // TODO: generic type
+                WInferenceType::Generic(_) | WInferenceType::ConstU32(_) => {
+                    // TODO: eliminate generic type
                     stand_in.clone()
                 }
             };
@@ -162,6 +162,9 @@ impl WInferenceContext {
 fn join_type(lhs: &WInferenceType, rhs: &WInferenceType) -> Result<WInferenceType, Error> {
     let span = lhs.span();
     match (lhs, rhs) {
+        (WInferenceType::ConstU32(span), _) | (_, WInferenceType::ConstU32(span)) => {
+            Ok(WInferenceType::ConstU32(*span))
+        }
         (WInferenceType::Generic(span), _) | (_, WInferenceType::Generic(span)) => {
             Ok(WInferenceType::Generic(*span))
         }

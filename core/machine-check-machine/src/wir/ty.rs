@@ -42,6 +42,7 @@ pub enum WInferenceType {
     Inferred(WType),
     Infer(WSpan),
     Generic(WSpan),
+    ConstU32(WSpan),
 }
 
 impl WTypePath {
@@ -115,6 +116,7 @@ impl WInferenceType {
             WInferenceType::Inferred(ty) => ty.span(),
             WInferenceType::Infer(span) => *span,
             WInferenceType::Generic(span) => *span,
+            WInferenceType::ConstU32(span) => *span,
         }
     }
 }
@@ -182,6 +184,7 @@ impl Debug for WInferenceType {
             Self::Inferred(ty) => Debug::fmt(&ty, f),
             Self::Infer(_span) => write!(f, "_"),
             Self::Generic(_span) => write!(f, "T"),
+            Self::ConstU32(_span) => write!(f, "const T: u32"),
         }
     }
 }

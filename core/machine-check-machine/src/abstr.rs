@@ -7,8 +7,8 @@ use crate::{
     context::WLowContext,
     util::create_angle_bracketed_path_arguments,
     wir::{
-        IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WSpan,
-        WSsaLocal, WStmt, WPath, WTypeDef, WTypeId, YIfPolarity, YSsa, YStage,
+        IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WPath,
+        WSpan, WSsaLocal, WStmt, WTypeDef, WTypeId, YIfPolarity, YSsa, YStage,
     },
 };
 
@@ -91,8 +91,10 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
                 impl_item_fns.push(func.clone());
             }
 
+            let self_ty = datatype_path.clone();
+
             let item_impl: WItemImpl<YSsa> = WItemImpl {
-                self_ty: struct_type.ty,
+                self_ty,
                 trait_: trait_.clone(),
                 impl_item_fns,
                 impl_item_types,

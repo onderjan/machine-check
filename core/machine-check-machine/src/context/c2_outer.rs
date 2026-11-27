@@ -11,10 +11,9 @@ mod property;
 use syn::{Item, ItemMod};
 
 use crate::{
-    util::create_type_path,
     wir::{
-        WDefinitions, WFnId, WIdent, WInferenceType, WItemFn, WItemImpl, WSpan, WPath,
-        WType, WTypeId, WTypePath, WTypePathSegment, YBuild,
+        WDefinitions, WFnId, WIdent, WInferenceType, WItemFn, WItemImpl, WPath, WSpan, WType,
+        WTypeId, WTypePath, WTypePathSegment, YBuild,
     },
     Error, ErrorType, Errors,
 };
@@ -55,6 +54,10 @@ impl WOuterContext {
 
     fn new_generic_id(&mut self, span: WSpan) -> WTypeId {
         self.new_partial_type_id(WInferenceType::Generic(span))
+    }
+
+    fn new_const_u32_id(&mut self, span: WSpan) -> WTypeId {
+        self.new_partial_type_id(WInferenceType::ConstU32(span))
     }
 
     fn new_reference_id(&mut self, ty: WTypeId) -> WTypeId {
@@ -118,17 +121,14 @@ impl WOuterContext {
 
     pub fn add_syn_item(&mut self, base: WPath, item: Item) -> Result<(), Errors> {
         let mut errors = Vec::new();
-        eprintln!("Adding syn item {:?}", item);
 
         match item {
             Item::Struct(item) => {
                 let local_path = WIdent::from_syn_ident(item.ident.clone()).into_stripped_path();
                 let path = base.clone().join(local_path);
 
-                let ty = self.fold_partial_type(create_type_path(path.clone().into_syn()), None)?;
-
                 match self.fold_item_struct(item) {
-                    Ok(item_struct) => self.definitions.add_struct(ty, path, item_struct),
+                    Ok(item_struct) => self.definitions.add_struct(path, item_struct),
                     Err(err) => errors.push(err),
                 }
             }
@@ -167,12 +167,7 @@ impl WOuterContext {
     }
 
     fn add_impl(&mut self, base: WPath, item_impl: WItemImpl<YBuild>) -> Result<(), Error> {
-        let WInferenceType::Inferred(WType::Path(path)) =
-            self.types[item_impl.self_ty.index()].clone()
-        else {
-            panic!("Impl type should be path")
-        };
-        let datatype_path = base.join(path.without_generics());
+        let datatype_path = base.join(item_impl.self_ty.clone());
         let Some(self_datatype) = self.definitions.type_id(&datatype_path) else {
             return Err(Error::new(
                 ErrorType::IllegalConstruct(String::from("Unknown self type")),

@@ -1,4 +1,4 @@
-use syn::{parse_quote, punctuated::Punctuated, Item, Token};
+use syn::{parse_quote, Item};
 
 use crate::wir::{WPath, WSpan};
 
@@ -11,7 +11,7 @@ pub fn base_path() -> WPath {
 
 pub fn base_items() -> Vec<Item> {
     // TODO: Clone: Sized
-    let std: Punctuated<Item, Token![;]> = parse_quote!(
+    let std: Item = parse_quote!(
         pub mod std {
             pub mod clone {
                 pub trait Clone {
@@ -21,7 +21,12 @@ pub fn base_items() -> Vec<Item> {
         }
     );
 
-    let items = std.into_iter().collect();
-    eprintln!("Items: {:?}", items);
-    items
+    let machine_check: Item = parse_quote!(
+        pub mod machine_check {
+            #[machine_check_internal]
+            pub struct Bitvector<const W: u32> {}
+        }
+    );
+
+    vec![std, machine_check]
 }

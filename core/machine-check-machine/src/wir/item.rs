@@ -11,7 +11,10 @@ use syn::{
 };
 use syn_path::path;
 
-use crate::wir::{WFnSignature, WGenericPath, WSpan, WTypeId};
+use crate::{
+    util::create_type_path,
+    wir::{WFnSignature, WGenericPath, WPath, WSpan, WTypeId},
+};
 
 use super::{IntoTypedSyn, WIdent, WImplItemType, YStage};
 
@@ -30,6 +33,7 @@ pub struct WItemFn<Y: YStage> {
 #[derive(Clone, Debug)]
 pub struct WItemStruct {
     pub visibility: WVisibility,
+    pub generics: Vec<WTypeId>,
     pub derives: Vec<WGenericPath>,
     pub ident: WIdent,
     pub fields: IndexMap<WIdent, WField>,
@@ -62,7 +66,7 @@ pub struct WField {
 
 #[derive(Clone, Debug, Hash)]
 pub struct WItemImpl<Y: YStage> {
-    pub self_ty: WTypeId,
+    pub self_ty: WPath,
     pub trait_: Option<Y::ItemImplTrait>,
     pub impl_item_fns: Vec<WItemFn<Y>>,
     pub impl_item_types: Vec<WImplItemType>,
@@ -175,7 +179,7 @@ where
 
         let trait_path = self.trait_.map(|trait_| trait_.into_typed_syn(type_fn));
 
-        let self_ty = type_fn(self.self_ty);
+        let self_ty = create_type_path(self.self_ty.into_syn());
 
         ItemImpl {
             attrs: Vec::new(),

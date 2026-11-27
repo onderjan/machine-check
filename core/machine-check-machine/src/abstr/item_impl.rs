@@ -4,7 +4,7 @@ use crate::{
     abstr::{WAbstrItemImplTrait, YAbstr, YAbstrIfPolarity},
     wir::{
         WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody,
-        WItemImpl, WSsaLocal, WStmt, WStmtAssign, WStmtIf, WPath, YSsa,
+        WItemImpl, WPath, WSsaLocal, WStmt, WStmtAssign, WStmtIf, YSsa,
     },
 };
 
@@ -30,7 +30,7 @@ pub fn process_item_impl(
         });
 
         results.push(WItemImpl {
-            self_ty,
+            self_ty: self_ty.clone(),
             trait_: current_trait,
             impl_item_fns: impl_item_fns.clone(),
             impl_item_types: impl_item_types.clone(),

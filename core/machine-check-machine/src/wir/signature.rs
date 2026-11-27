@@ -3,8 +3,8 @@ use proc_macro2::Span;
 use syn::{ImplItem, Item, ItemImpl, Token, Type, TypePath};
 
 use crate::wir::{
-    IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WItemTrait,
-    WPath, WTypeId, YStage,
+    IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WItemTrait, WPath,
+    WTypeId, YStage,
 };
 
 #[derive(Debug, Clone, Copy, Hash)]
@@ -31,7 +31,6 @@ pub struct WDatatypeImpl {
 
 #[derive(Debug, Clone)]
 pub struct WStructDef {
-    pub ty: WTypeId,
     pub item: WItemStruct,
     pub impls: IndexMap<Option<WItemImplTrait>, WDatatypeImpl>,
 }
@@ -90,11 +89,10 @@ impl<Y: YStage> WDefinitions<Y> {
         self.types.insert(path, WTypeDef::Trait(item));
     }
 
-    pub fn add_struct(&mut self, ty: WTypeId, path: WPath, def: WItemStruct) {
+    pub fn add_struct(&mut self, path: WPath, def: WItemStruct) {
         self.types.insert(
             path,
             WTypeDef::Struct(WStructDef {
-                ty,
                 item: def,
                 impls: IndexMap::new(),
             }),

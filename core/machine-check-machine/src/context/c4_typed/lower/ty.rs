@@ -11,7 +11,7 @@ use crate::{wir::WType, Error};
 
 impl WTypedContext {
     pub fn lower_type(&self, ty: WType) -> Result<IGeneralType, Error> {
-        //eprintln!("Lowering type {:?}", ty);
+        eprintln!("Lowering type {:?}", ty);
         match ty {
             WType::Path(path) => {
                 if path.matches_absolute(&["machine_check", "Bitvector"])
