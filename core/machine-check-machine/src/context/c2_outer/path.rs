@@ -5,8 +5,8 @@ use syn::{
 use crate::{
     context::WOuterContext,
     wir::{
-        WIdent, WInferenceType, WPath, WPathGenerics, WPathSegment, WSpan, WType, WTypeId,
-        WTypePath, WTypePathSegment,
+        WIdent, WPath, WPathGenerics, WPathSegment, WSpan, WType, WTypeId, WTypePath,
+        WTypePathSegment,
     },
     Error, ErrorType,
 };
@@ -26,8 +26,7 @@ impl WOuterContext {
                         return Ok(self_ty);
                     }
                 }
-                let ty = WInferenceType::Inferred(WType::Path(type_path));
-                Ok(self.partial_type_id(ty))
+                Ok(self.new_known_type_id(WType::Path(type_path)))
             }
             Type::Reference(type_reference) => {
                 let span = WSpan::from_syn(&type_reference);
@@ -44,8 +43,7 @@ impl WOuterContext {
                     ));
                 }
                 let inner = self.fold_partial_type(*type_reference.elem, self_ty)?;
-                let ty = WInferenceType::Inferred(WType::Reference(inner, span));
-                Ok(self.partial_type_id(ty))
+                Ok(self.new_known_type_id(WType::Reference(inner, span)))
             }
             _ => Err(Error::unsupported_construct("Type", ty_span)),
         }
@@ -152,8 +150,7 @@ impl WOuterContext {
                                 ));
                             };
 
-                            let ty = WInferenceType::Inferred(WType::Number(num, arg_span));
-                            self.partial_type_id(ty)
+                            self.new_known_type_id(WType::Number(num, arg_span))
                         }
                         _ => {
                             return Err(Error::unsupported_construct(
@@ -162,10 +159,7 @@ impl WOuterContext {
                             ))
                         }
                     },
-                    Expr::Infer(infer) => {
-                        let ty = WInferenceType::Infer(WSpan::from_syn(&infer));
-                        self.partial_type_id(ty)
-                    }
+                    Expr::Infer(infer) => self.new_wildcard_id(WSpan::from_syn(&infer)),
                     _ => {
                         return Err(Error::unsupported_construct(
                             "Non-literal const generic argument",
@@ -174,8 +168,7 @@ impl WOuterContext {
                     }
                 },
                 GenericArgument::Type(Type::Infer(infer)) => {
-                    let ty = WInferenceType::Infer(WSpan::from_syn(&infer));
-                    self.partial_type_id(ty)
+                    self.new_wildcard_id(WSpan::from_syn(&infer))
                 }
                 GenericArgument::Type(ty) => self.fold_partial_type(ty, self_ty)?,
                 _ => {

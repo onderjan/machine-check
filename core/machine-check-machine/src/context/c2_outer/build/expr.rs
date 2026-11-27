@@ -267,7 +267,7 @@ impl RightExprFolder<'_, '_, '_> {
             },
             None,
         )?);
-        let ty = self.fn_folder.ctx.known_type_id(ty);
+        let ty = self.fn_folder.ctx.new_known_type_id(ty);
 
         Ok(WExprStruct { ty, fields: args })
     }

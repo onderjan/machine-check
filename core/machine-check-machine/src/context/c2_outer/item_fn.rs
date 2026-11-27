@@ -9,7 +9,7 @@ use crate::{
 
 impl WOuterContext {
     pub fn fold_trait_fn(&mut self, trait_fn: TraitItemFn) -> Result<WTraitItemFn, Errors> {
-        let ty = self.generic_id(WSpan::from_syn(&trait_fn));
+        let ty = self.new_generic_id(WSpan::from_syn(&trait_fn));
         let signature = self.fold_signature(Some(ty), trait_fn.sig)?;
 
         Ok(WTraitItemFn { signature })
@@ -116,7 +116,7 @@ impl WOuterContext {
                     signature_span,
                 )))
             }
-            syn::ReturnType::Type(_rarrow, ty) => self.total_syn_type_id(*ty, self_ty)?,
+            syn::ReturnType::Type(_rarrow, ty) => self.fold_partial_type(*ty, self_ty)?,
         };
         Ok(WFnSignature {
             ident: WIdent::from_syn_ident(signature.ident),
@@ -146,7 +146,7 @@ impl WOuterContext {
                     };
 
                     // make the self type into a reference
-                    self.reference_id(self_ty)
+                    self.new_reference_id(self_ty)
                 } else {
                     self_ty
                 };
@@ -178,7 +178,7 @@ impl WOuterContext {
                 };
 
                 let original_ident = WIdent::from_syn_ident(pat_ident.ident);
-                let ty = self.total_syn_type_id(*pat_type.ty, self_ty)?;
+                let ty = self.fold_partial_type(*pat_type.ty, self_ty)?;
 
                 WFnArg {
                     ident: original_ident,

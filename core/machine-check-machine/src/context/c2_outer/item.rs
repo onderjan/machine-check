@@ -152,7 +152,7 @@ impl WOuterContext {
             let visibility = Self::fold_visibility(field.vis)?;
             let field_ident = WIdent::from_syn_ident(field_ident);
             let field = self
-                .total_syn_type_id(field.ty, None)
+                .fold_partial_type(field.ty, None)
                 .map(|ty| (field_ident, WField { visibility, ty }));
 
             fields.push(field);
@@ -221,7 +221,7 @@ impl WOuterContext {
             )));
         }
 
-        let self_ty = self.total_syn_type_id(*item.self_ty.clone(), None)?;
+        let self_ty = self.fold_partial_type(*item.self_ty.clone(), None)?;
 
         for impl_item in item.items {
             let impl_item_span = WSpan::from_syn(&impl_item);

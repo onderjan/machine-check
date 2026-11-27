@@ -92,7 +92,7 @@ impl FunctionFolder<'_> {
         for (temporary_ident, ()) in self.ident_creator.drain_created_temporaries() {
             let span = temporary_ident.span();
             self.local_types
-                .insert(temporary_ident, self.ctx.wildcard_id(span));
+                .insert(temporary_ident, self.ctx.new_wildcard_id(span));
         }
 
         let mut locals = Vec::new();

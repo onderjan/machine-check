@@ -96,11 +96,11 @@ impl<'a> super::FunctionFolder<'a> {
             Stmt::Local(local) => {
                 let mut pat = local.pat.clone();
                 let ty = if let Pat::Type(pat_type) = pat {
-                    let ty = self.ctx.partial_syn_type_id(*pat_type.ty, None)?;
+                    let ty = self.ctx.fold_partial_type(*pat_type.ty, None)?;
                     pat = *pat_type.pat;
                     ty
                 } else {
-                    self.ctx.wildcard_id(WSpan::from_syn(&pat))
+                    self.ctx.new_wildcard_id(WSpan::from_syn(&pat))
                 };
 
                 let Pat::Ident(left_pat_ident) = pat else {
