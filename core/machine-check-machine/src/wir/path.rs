@@ -238,7 +238,9 @@ impl WPath {
     }
 
     pub fn join(mut self, mut suffix: Self) -> Self {
-        assert!(suffix.leading_colon.is_none());
+        if suffix.leading_colon.is_some() {
+            return suffix;
+        }
         self.segments.append(&mut suffix.segments);
         self
     }

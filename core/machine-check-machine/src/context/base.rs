@@ -26,14 +26,36 @@ pub fn base_items() -> Vec<Item> {
             #[machine_check_internal]
             pub struct Bitvector<const W: u32> {}
 
+            impl<const W: u32> Bitvector<W> {
+                #[machine_check_internal]
+                pub fn new(value: u64) -> Self {}
+            }
+
             #[machine_check_internal]
             pub struct Unsigned<const W: u32> {}
+
+            impl<const W: u32> Unsigned<W> {
+                #[machine_check_internal]
+                pub fn new(value: u64) -> Self {}
+            }
 
             #[machine_check_internal]
             pub struct Signed<const W: u32> {}
 
+            impl<const W: u32> Signed<W> {
+                #[machine_check_internal]
+                pub fn new(value: i64) -> Self {}
+            }
+
             #[machine_check_internal]
             pub struct BitvectorArray<const I: u32, const W: u32> {}
+
+            impl<const I: u32, const W: u32> BitvectorArray<I, W> {
+                #[machine_check_internal]
+                pub fn new_filled(element: Bitvector<W>) -> Self {
+                    Self {}
+                }
+            }
         }
     );
 

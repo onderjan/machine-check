@@ -74,6 +74,18 @@ impl IntoTypedSyn<Block> for WSynBlock {
     }
 }
 
+impl IntoTypedSyn<Block> for Option<WSynBlock> {
+    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+        match self {
+            Some(block) => block.into_typed_syn(type_fn),
+            None => Block {
+                brace_token: Default::default(),
+                stmts: Vec::new(),
+            },
+        }
+    }
+}
+
 impl<Y: YStage> IntoTypedSyn<Block> for WBlock<Y> {
     fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
         let mut stmts = Vec::new();

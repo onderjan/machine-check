@@ -37,10 +37,10 @@ impl WOuterContext {
                             inputs: vec![],
                             output: self.new_bool(),
                         },
-                        body: WSynBlock(Block {
+                        body: Some(WSynBlock(Block {
                             brace_token: Default::default(),
                             stmts: vec![Stmt::Expr(subproperty_func.expr, None)],
-                        }),
+                        })),
                     };
 
                     let fn_id = self.add_fn(item_fn);

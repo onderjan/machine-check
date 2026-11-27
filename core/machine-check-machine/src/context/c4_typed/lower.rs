@@ -22,7 +22,7 @@ impl WTypedContext {
         self.definitions.remove_base();
 
         let mut fn_outputs = Vec::new();
-        for item_fn in self.definitions.functions() {
+        for item_fn in self.definitions.functions().iter().flatten() {
             fn_outputs.push(item_fn.signature.output);
         }
 
@@ -49,14 +49,16 @@ impl WTypedContext {
         &mut self,
         item_fn: WItemFn<YTac>,
         panic_output_ty: WTypeId,
-    ) -> Result<WItemFn<YSsa>, Errors> {
-        let item_fn = self.lower_item_fn(
+    ) -> Result<Option<WItemFn<YSsa>>, Errors> {
+        match self.lower_item_fn(
             item_fn,
             self.boolean_type_id(),
             self.panic_type_id(),
             panic_output_ty,
-        )?;
-        self.convert_item_fn(item_fn)
+        )? {
+            Some(item_fn) => Ok(Some(self.convert_item_fn(item_fn)?)),
+            None => Ok(None),
+        }
     }
 
     fn lower_item_fn(
@@ -65,21 +67,25 @@ impl WTypedContext {
         boolean_ty: WTypeId,
         panic_ty: WTypeId,
         panic_output_ty: WTypeId,
-    ) -> Result<WItemFn<YLowered>, Errors> {
+    ) -> Result<Option<WItemFn<YLowered>>, Errors> {
         let signature = WFnSignature {
             ident: impl_item.signature.ident,
             inputs: impl_item.signature.inputs,
             output: impl_item.signature.output,
         };
 
+        let Some(body) = impl_item.body else {
+            return Ok(None);
+        };
+
         let mut local_types = IndexMap::new();
-        for local in &impl_item.body.locals {
+        for local in &body.locals {
             local_types.insert(local.ident.clone(), local.ty);
         }
 
         let span = signature.ident.span();
 
-        let mut locals = impl_item.body.locals;
+        let mut locals = body.locals;
 
         let panic_ident = WIdent::new(String::from("__mck_panic"), span);
         let zero_bitvec_ident = WIdent::new(String::from("__mck_paniczbv"), span);
@@ -115,7 +121,7 @@ impl WTypedContext {
             boolean_ty,
         };
 
-        let mut block = fn_lowerer.lower_block(impl_item.body.block)?;
+        let mut block = fn_lowerer.lower_block(body.block)?;
 
         for (ident, ty) in fn_lowerer.ident_creator.drain_created_temporaries() {
             locals.push(WTacLocal { ident, ty });
@@ -139,10 +145,7 @@ impl WTypedContext {
             left: result_ident.clone(),
             right: WExpr::Struct(WExprStruct {
                 ty: panic_output_ty,
-                fields: vec![
-                    (panic_field, panic_ident),
-                    (result_field, impl_item.body.result),
-                ],
+                fields: vec![(panic_field, panic_ident), (result_field, body.result)],
             }),
         }));
 
@@ -162,7 +165,7 @@ impl WTypedContext {
             },
         };
 
-        Ok(lowered_fn)
+        Ok(Some(lowered_fn))
     }
 }
 

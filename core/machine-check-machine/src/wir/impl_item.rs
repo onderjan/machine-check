@@ -7,7 +7,7 @@ use syn::{
 };
 use syn_path::path;
 
-use crate::wir::{WBlock, WItemFn, WGenericPath, WTypeId, WVisibility};
+use crate::wir::{WBlock, WGenericPath, WItemFn, WTypeId, WVisibility};
 
 use super::{IntoTypedSyn, WIdent, YStage};
 
@@ -144,6 +144,18 @@ impl<Y: YStage> IntoTypedSyn<Block> for WItemFnBody<Y> {
             .push(Stmt::Expr(self.result.into_typed_syn(type_fn), None));
 
         block
+    }
+}
+
+impl<Y: YStage> IntoTypedSyn<Block> for Option<WItemFnBody<Y>> {
+    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+        match self {
+            Some(body) => body.into_typed_syn(type_fn),
+            None => Block {
+                brace_token: Default::default(),
+                stmts: Vec::new(),
+            },
+        }
     }
 }
 

@@ -6,11 +6,14 @@ use syn::{
 };
 
 use crate::{
-    context::{c2_outer::attribute::AttributeDisallower, WOuterContext},
+    context::{
+        c2_outer::{attribute::AttributeDisallower, path::WPathContext},
+        WOuterContext,
+    },
     util::{create_path_from_ident, create_type_path, path_matches_global_names},
     wir::{
         WField, WIdent, WImplItemType, WInferenceType, WItemImpl, WItemImplTrait, WItemStruct,
-        WItemTrait, WSpan, WType, WVisibility, YBuild,
+        WItemTrait, WPath, WSpan, WType, WVisibility, YBuild,
     },
     Error, ErrorType, Errors,
 };
@@ -138,7 +141,9 @@ impl WOuterContext {
                         };
 
                         for parsed_path in parsed {
-                            derives.push(self.fold_partial_path(parsed_path, None)?);
+                            derives.push(
+                                self.fold_partial_path(parsed_path, &WPathContext::outside())?,
+                            );
                         }
                         allowed = true;
                     } else if meta.path.is_ident("allow") {
@@ -204,7 +209,7 @@ impl WOuterContext {
             let visibility = Self::fold_visibility(field.vis)?;
             let field_ident = WIdent::from_syn_ident(field_ident);
             let field = self
-                .fold_partial_type(field.ty, None)
+                .fold_partial_type(field.ty, &WPathContext::outside())
                 .map(|ty| (field_ident, WField { visibility, ty }));
 
             fields.push(field);
@@ -222,7 +227,11 @@ impl WOuterContext {
         })
     }
 
-    pub fn fold_item_impl(&mut self, item: ItemImpl) -> Result<WItemImpl<YBuild>, Errors> {
+    pub fn fold_item_impl(
+        &mut self,
+        item: ItemImpl,
+        base: WPath,
+    ) -> Result<WItemImpl<YBuild>, Errors> {
         if item.defaultness.is_some() {
             return Err(Errors::single(Error::unsupported_syn_construct(
                 "Defaultness",
@@ -235,11 +244,51 @@ impl WOuterContext {
                 &item.unsafety,
             )));
         }
-        if item.generics != Generics::default() {
+
+        if item.generics.where_clause.is_some() {
             return Err(Errors::single(Error::unsupported_syn_construct(
-                "Generics in impl",
+                "Generic where clause in struct",
                 &item.generics,
             )));
+        }
+
+        let mut generics = IndexMap::new();
+
+        for param in &item.generics.params {
+            match param {
+                syn::GenericParam::Lifetime(_) => {
+                    return Err(Errors::single(Error::unsupported_syn_construct(
+                        "Lifetime generic param in impl",
+                        &param,
+                    )));
+                }
+                syn::GenericParam::Type(_) => {
+                    return Err(Errors::single(Error::unsupported_syn_construct(
+                        "Type param in impl",
+                        &param,
+                    )));
+                }
+                syn::GenericParam::Const(const_param) => {
+                    let u32_ty = create_type_path(create_path_from_ident(Ident::new(
+                        "u32",
+                        Span::call_site(),
+                    )));
+                    if !const_param.attrs.is_empty()
+                        || const_param.default.is_some()
+                        || const_param.ty != u32_ty
+                    {
+                        return Err(Errors::single(Error::unsupported_syn_construct(
+                            "Unsupported const param",
+                            &const_param,
+                        )));
+                    }
+                    let span = WSpan::from_syn(const_param);
+                    generics.insert(
+                        WIdent::from_syn_ident(const_param.ident.clone()),
+                        self.new_const_u32_id(span),
+                    );
+                }
+            }
         }
 
         let trait_ = match item.trait_ {
@@ -267,7 +316,14 @@ impl WOuterContext {
 
         let mut errors = Vec::new();
 
-        let self_ty = self.fold_partial_type(*item.self_ty.clone(), None)?;
+        let mut path_context = WPathContext::outside();
+        for (ident, ty) in &generics {
+            path_context.add_generic_type(ident.clone(), *ty);
+        }
+        path_context.add_base(base);
+
+        let self_ty = self.fold_partial_type(*item.self_ty.clone(), &path_context)?;
+
         let WInferenceType::Inferred(WType::Path(self_ty_path)) =
             self.types[self_ty.index()].clone()
         else {
@@ -302,8 +358,11 @@ impl WOuterContext {
         let (impl_item_types, impl_item_fns) =
             Errors::combine_and_vec(impl_item_types, impl_item_fns, errors)?;
 
+        let generics = generics.into_values().collect();
+
         Ok(WItemImpl {
             self_ty: self_ty_path.clone().without_generics(),
+            generics,
             trait_,
             impl_item_types,
             impl_item_fns,
@@ -329,7 +388,7 @@ impl WOuterContext {
         Ok(WImplItemType {
             visibility,
             left_ident: WIdent::from_syn_ident(impl_item.ident),
-            right_path: self.fold_partial_path(ty.path, None)?,
+            right_path: self.fold_partial_path(ty.path, &WPathContext::outside())?,
         })
     }
 

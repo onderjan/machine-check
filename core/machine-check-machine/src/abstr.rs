@@ -93,8 +93,12 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
 
             let self_ty = datatype_path.clone();
 
+            // TODO: proper generics
+            let generics = Vec::new();
+
             let item_impl: WItemImpl<YSsa> = WItemImpl {
                 self_ty,
+                generics,
                 trait_: trait_.clone(),
                 impl_item_fns,
                 impl_item_types,

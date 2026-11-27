@@ -5,7 +5,7 @@ use syn::{
 };
 
 use crate::{
-    context::c2_outer::build::FunctionScope,
+    context::c2_outer::{build::FunctionScope, path::WPathContext},
     util::{create_expr_ident, path_matches_global_names},
     wir::{
         WBlock, WIdent, WIfCondition, WIndexedIdent, WMacroableStmt, WNoIfPolarity,
@@ -96,7 +96,9 @@ impl<'a> super::FunctionFolder<'a> {
             Stmt::Local(local) => {
                 let mut pat = local.pat.clone();
                 let ty = if let Pat::Type(pat_type) = pat {
-                    let ty = self.ctx.fold_partial_type(*pat_type.ty, None)?;
+                    let ty = self
+                        .ctx
+                        .fold_partial_type(*pat_type.ty, &WPathContext::outside())?;
                     pat = *pat_type.pat;
                     ty
                 } else {

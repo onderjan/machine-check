@@ -132,7 +132,7 @@ impl WOuterContext {
                     Err(err) => errors.push(err),
                 }
             }
-            Item::Impl(item) => match self.fold_item_impl(item) {
+            Item::Impl(item) => match self.fold_item_impl(item, base.clone()) {
                 Ok(item_impl) => {
                     self.add_impl(base.clone(), item_impl)?;
                 }

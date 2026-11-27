@@ -2,7 +2,10 @@ use proc_macro2::Span;
 use syn::{visit::Visit, FnArg, Generics, Ident, ImplItemFn, ItemFn, Pat, Signature, TraitItemFn};
 
 use crate::{
-    context::{c2_outer::attribute::AttributeDisallower, WOuterContext},
+    context::{
+        c2_outer::{attribute::AttributeDisallower, path::WPathContext},
+        WOuterContext,
+    },
     wir::{WFnArg, WFnSignature, WIdent, WItemFn, WSpan, WSynBlock, WTraitItemFn, WTypeId, YBuild},
     Error, ErrorType, Errors,
 };
@@ -36,11 +39,22 @@ impl WOuterContext {
             !list.path.is_ident(&Ident::new("allow", Span::call_site()))
         });
 
-        let item_fn = ItemFn {
+        let mut item_fn = ItemFn {
             attrs: impl_item_fn.attrs,
             vis: impl_item_fn.vis,
             sig: impl_item_fn.sig,
             block: Box::new(impl_item_fn.block),
+        };
+
+        let internal = if let Some(internal) = item_fn
+            .attrs
+            .iter()
+            .position(|attr| attr.meta.path().is_ident("machine_check_internal"))
+        {
+            item_fn.attrs.remove(internal);
+            true
+        } else {
+            false
         };
 
         // disallow attributes
@@ -50,10 +64,15 @@ impl WOuterContext {
 
         let visibility = Self::fold_visibility(item_fn.vis)?;
         let signature = self.fold_signature(Some(self_ty), item_fn.sig)?;
+
         Ok(WItemFn {
             visibility,
             signature,
-            body: WSynBlock(*item_fn.block),
+            body: if internal {
+                None
+            } else {
+                Some(WSynBlock(*item_fn.block))
+            },
         })
     }
 
@@ -116,7 +135,9 @@ impl WOuterContext {
                     signature_span,
                 )))
             }
-            syn::ReturnType::Type(_rarrow, ty) => self.fold_partial_type(*ty, self_ty)?,
+            syn::ReturnType::Type(_rarrow, ty) => {
+                self.fold_partial_type(*ty, &WPathContext::inside(self_ty))?
+            }
         };
         Ok(WFnSignature {
             ident: WIdent::from_syn_ident(signature.ident),
@@ -178,7 +199,7 @@ impl WOuterContext {
                 };
 
                 let original_ident = WIdent::from_syn_ident(pat_ident.ident);
-                let ty = self.fold_partial_type(*pat_type.ty, self_ty)?;
+                let ty = self.fold_partial_type(*pat_type.ty, &WPathContext::inside(self_ty))?;
 
                 WFnArg {
                     ident: original_ident,

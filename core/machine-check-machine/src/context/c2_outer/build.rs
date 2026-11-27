@@ -2,7 +2,7 @@ use indexmap::IndexMap;
 use syn::{Expr, Type};
 
 use crate::{
-    context::{WInferenceContext, WOuterContext},
+    context::{c2_outer::path::WPathContext, WInferenceContext, WOuterContext},
     util::IdentCreator,
     wir::{
         WFnArg, WGenericPath, WIdent, WItemFn, WItemFnBody, WSpan, WTacLocal, WTypeId, YBuild, YTac,
@@ -18,10 +18,9 @@ impl WOuterContext {
         mut self,
         optional_params: &IndexMap<WIdent, WTypeId>,
     ) -> Result<WInferenceContext, Errors> {
-        let definitions = self
-            .definitions
-            .clone()
-            .map_functions(|_, func| self.build_function(func, optional_params.clone()))?;
+        let definitions = self.definitions.clone().map_functions(|_, func| {
+            self.build_function(func, optional_params.clone()).map(Some)
+        })?;
 
         let boolean_type_id = self.new_bool();
         let panic_type_id = self.new_bitvector(Some(32));
@@ -70,6 +69,7 @@ struct FunctionFolder<'a> {
 
 impl FunctionFolder<'_> {
     pub fn fold(mut self, impl_item: WItemFn<YBuild>) -> Result<WItemFn<YTac>, Errors> {
+        let visibility = impl_item.visibility;
         let scope_id = 1;
         let outer_scope = FunctionScope {
             local_map: IndexMap::new(),
@@ -77,9 +77,19 @@ impl FunctionFolder<'_> {
         self.scopes.push(outer_scope);
         self.next_scope_id = scope_id + 1;
 
-        let block_span = WSpan::from_syn(&impl_item.body.0);
+        let mut signature = impl_item.signature;
 
-        let (block, result) = self.build_block(impl_item.body.0)?;
+        let Some(body) = impl_item.body else {
+            return Ok(WItemFn {
+                visibility,
+                signature,
+                body: None,
+            });
+        };
+
+        let block_span = WSpan::from_syn(&body.0);
+
+        let (block, result) = self.build_block(body.0)?;
 
         let Some(result) = result else {
             return Err(Errors::single(Error::unsupported_construct(
@@ -106,7 +116,12 @@ impl FunctionFolder<'_> {
             });
         }
 
-        let mut signature = impl_item.signature;
+        let body = WItemFnBody {
+            locals,
+            block,
+            result,
+        };
+
         eprintln!("Adding params: {:?}", self.added_params);
         for (param_ident, param_ty) in self.added_params {
             signature.inputs.push(WFnArg {
@@ -115,16 +130,10 @@ impl FunctionFolder<'_> {
             });
         }
 
-        let body = WItemFnBody {
-            locals,
-            block,
-            result,
-        };
-
         Ok(WItemFn {
-            visibility: impl_item.visibility,
+            visibility,
             signature,
-            body,
+            body: Some(body),
         })
     }
 
@@ -143,7 +152,9 @@ impl FunctionFolder<'_> {
             ));
         }
 
-        let path = self.ctx.fold_partial_path(expr_path.path, None)?;
+        let path = self
+            .ctx
+            .fold_partial_path(expr_path.path, &WPathContext::outside())?;
         let mut segments_iter = path.segments.into_iter();
         if path.leading_colon.is_none() {
             if let Some(first) = segments_iter.next() {

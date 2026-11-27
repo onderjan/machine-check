@@ -19,21 +19,23 @@ impl WInferenceContext {
     }
 
     fn infer_fn(&mut self, fn_index: usize) -> Result<(), Error> {
-        let item_fn = &self.definitions.functions()[fn_index];
+        let Some(item_fn) = &self.definitions.functions()[fn_index] else {
+            return Ok(());
+        };
 
         let mut types = BTreeMap::new();
 
         for arg in &item_fn.signature.inputs {
             types.insert(arg.ident.clone(), arg.ty);
         }
-        types.extend(
-            item_fn
-                .body
-                .locals
-                .iter()
-                .map(|local| (local.ident.clone(), local.ty)),
-        );
-        self.resolve_block_constraints(fn_index, &types, &item_fn.body.block.clone())?;
+        if let Some(body) = &item_fn.body {
+            types.extend(
+                body.locals
+                    .iter()
+                    .map(|local| (local.ident.clone(), local.ty)),
+            );
+            self.resolve_block_constraints(fn_index, &types, &body.block.clone())?;
+        }
 
         const MAX_ITERATIONS: u32 = 256;
 

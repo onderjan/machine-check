@@ -44,7 +44,7 @@ pub enum WTypeDef {
 #[derive(Debug, Clone)]
 pub struct WDefinitions<Y: YStage> {
     types: IndexMap<WPath, WTypeDef>,
-    functions: Vec<WItemFn<Y>>,
+    functions: Vec<Option<WItemFn<Y>>>,
 }
 
 impl<Y: YStage> WDefinitions<Y> {
@@ -60,7 +60,7 @@ impl<Y: YStage> WDefinitions<Y> {
         eprintln!("Removed base from {:#?}", self);
     }
 
-    pub fn functions(&self) -> &Vec<WItemFn<Y>> {
+    pub fn functions(&self) -> &Vec<Option<WItemFn<Y>>> {
         &self.functions
     }
 
@@ -70,13 +70,16 @@ impl<Y: YStage> WDefinitions<Y> {
 
     pub fn map_functions<Z: YStage, E>(
         self,
-        mut map_fn: impl FnMut(usize, WItemFn<Y>) -> Result<WItemFn<Z>, E>,
+        mut map_fn: impl FnMut(usize, WItemFn<Y>) -> Result<Option<WItemFn<Z>>, E>,
     ) -> Result<WDefinitions<Z>, E> {
         let mut functions = Vec::new();
 
         for (index, item_fn) in self.functions.into_iter().enumerate() {
-            let item_fn = map_fn(index, item_fn)?;
-            functions.push(item_fn);
+            let result = match item_fn {
+                Some(item_fn) => map_fn(index, item_fn)?,
+                None => None,
+            };
+            functions.push(result);
         }
 
         Ok(WDefinitions {
@@ -102,7 +105,7 @@ impl<Y: YStage> WDefinitions<Y> {
     pub fn add_fn(&mut self, _fn_path: WPath, def: WItemFn<Y>) -> WFnId {
         // TODO: add fn path
         let fn_id = WFnId(self.functions.len());
-        self.functions.push(def);
+        self.functions.push(Some(def));
         fn_id
     }
 
@@ -119,7 +122,7 @@ impl<Y: YStage> WDefinitions<Y> {
 
         let datatype_impl = datatype.impls.entry(trait_).or_default();
         let fn_id = WFnId(self.functions.len());
-        self.functions.push(def);
+        self.functions.push(Some(def));
         datatype_impl.functions.insert(fn_name, fn_id);
     }
 
@@ -143,7 +146,9 @@ impl<Y: YStage> WDefinitions<Y> {
     }
 
     pub fn function_by_id(&self, id: WFnId) -> &WItemFn<Y> {
-        &self.functions[id.0]
+        self.functions[id.0]
+            .as_ref()
+            .expect("Function by id should be available")
     }
 
     pub fn function_by_path(&self, mut path: WPath) -> Option<&WItemFn<Y>> {
@@ -154,7 +159,7 @@ impl<Y: YStage> WDefinitions<Y> {
         };
         let inherent_impl = datatype.impls.get(&None)?;
         let fn_id = inherent_impl.functions.get(&last)?;
-        Some(&self.functions[fn_id.0])
+        Some(self.function_by_id(*fn_id))
     }
 
     pub fn type_by_id(&self, id: WDatatypeId) -> Option<(&WPath, &WTypeDef)> {
@@ -182,8 +187,9 @@ impl<Y: YStage> WDefinitions<Y> {
                 }
 
                 for (_fn_ident, fn_id) in datatype_impl.functions {
-                    let func = self.functions[fn_id.0].clone();
-                    impl_items.push(ImplItem::Fn(func.into_typed_syn(type_fn)));
+                    if let Some(func) = self.functions[fn_id.0].clone() {
+                        impl_items.push(ImplItem::Fn(func.into_typed_syn(type_fn)));
+                    }
                 }
 
                 let trait_ = if let Some(impl_trait) = impl_trait {

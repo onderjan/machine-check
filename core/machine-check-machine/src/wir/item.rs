@@ -67,6 +67,7 @@ pub struct WField {
 #[derive(Clone, Debug, Hash)]
 pub struct WItemImpl<Y: YStage> {
     pub self_ty: WPath,
+    pub generics: Vec<WTypeId>,
     pub trait_: Option<Y::ItemImplTrait>,
     pub impl_item_fns: Vec<WItemFn<Y>>,
     pub impl_item_types: Vec<WImplItemType>,

@@ -8,7 +8,7 @@ use syn::{
 use syn_path::path;
 
 use crate::{
-    context::c2_outer::build::FunctionFolder,
+    context::c2_outer::{build::FunctionFolder, path::WPathContext},
     util::{create_expr_call, create_expr_ident, create_expr_path, ArgType},
     wir::{
         WArrayBaseExpr, WBlock, WCall, WCallArg, WExpr, WExprField, WExprHighCall, WExprLit,
@@ -144,7 +144,7 @@ impl RightExprFolder<'_, '_, '_> {
         let wir_fn_path = self
             .fn_folder
             .ctx
-            .fold_partial_path(fn_path.clone(), None)?;
+            .fold_partial_path(fn_path.clone(), &WPathContext::outside())?;
         // ensure it is not a local-scope ident
         if wir_fn_path.leading_colon.is_none() && wir_fn_path.segments.len() == 1 {
             let ident = &wir_fn_path.segments[0].ident;
@@ -265,7 +265,7 @@ impl RightExprFolder<'_, '_, '_> {
                 qself: None,
                 path: expr_struct.path,
             },
-            None,
+            &WPathContext::outside(),
         )?);
         let ty = self.fn_folder.ctx.new_known_type_id(ty);
 

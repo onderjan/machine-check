@@ -31,6 +31,7 @@ pub fn process_item_impl(
 
         results.push(WItemImpl {
             self_ty: self_ty.clone(),
+            generics: item_impl.generics.clone(),
             trait_: current_trait,
             impl_item_fns: impl_item_fns.clone(),
             impl_item_types: impl_item_types.clone(),
@@ -65,10 +66,10 @@ pub fn fold_impl_item_fn(impl_item_fn: WItemFn<YSsa>) -> WItemFn<YAbstr> {
     }
 
     let mut converter = AbstractConverter {
-        /*locals: &mut impl_item_fn.locals,
-        inputs: &signature.inputs,
-        next_cloned_id: 0,*/
-    };
+            /*locals: &mut impl_item_fn.locals,
+            inputs: &signature.inputs,
+            next_cloned_id: 0,*/
+        };
 
     let block = converter.fold_block(impl_item_fn.body.block);
 

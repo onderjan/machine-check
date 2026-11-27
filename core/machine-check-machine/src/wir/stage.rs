@@ -27,7 +27,7 @@ impl YStage for YBuild {
     type Local = WTacLocal;
     type ItemImplTrait = WItemImplTrait;
 
-    type FnBody = WSynBlock;
+    type FnBody = Option<WSynBlock>;
     type Stmt = WMacroableStmt<YTac>;
     type AssignLeft = WIndexedIdent;
     type AssignRight = WIndexedExpr<WExprHighCall>;
@@ -41,7 +41,7 @@ impl YStage for YTac {
     type Local = WTacLocal;
     type ItemImplTrait = WItemImplTrait;
 
-    type FnBody = WItemFnBody<YTac>;
+    type FnBody = Option<WItemFnBody<YTac>>;
     type Stmt = WMacroableStmt<YTac>;
     type AssignLeft = WIndexedIdent;
     type AssignRight = WIndexedExpr<WExprHighCall>;
