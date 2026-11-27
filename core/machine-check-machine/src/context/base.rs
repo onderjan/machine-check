@@ -25,6 +25,15 @@ pub fn base_items() -> Vec<Item> {
         pub mod machine_check {
             #[machine_check_internal]
             pub struct Bitvector<const W: u32> {}
+
+            #[machine_check_internal]
+            pub struct Unsigned<const W: u32> {}
+
+            #[machine_check_internal]
+            pub struct Signed<const W: u32> {}
+
+            #[machine_check_internal]
+            pub struct BitvectorArray<const I: u32, const W: u32> {}
         }
     );
 
