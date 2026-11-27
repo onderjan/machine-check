@@ -4,7 +4,9 @@ use syn::{Expr, Type};
 use crate::{
     context::{WInferenceContext, WOuterContext},
     util::IdentCreator,
-    wir::{WFnArg, WIdent, WItemFn, WItemFnBody, WPath, WSpan, WTacLocal, WTypeId, YBuild, YTac},
+    wir::{
+        WFnArg, WGenericPath, WIdent, WItemFn, WItemFnBody, WSpan, WTacLocal, WTypeId, YBuild, YTac,
+    },
     Error, Errors,
 };
 
@@ -57,7 +59,7 @@ struct FunctionScope {
 
 struct FunctionFolder<'a> {
     ctx: &'a mut WOuterContext,
-    self_ty: Option<(&'a Type, &'a WPath)>,
+    self_ty: Option<(&'a Type, &'a WGenericPath)>,
     ident_creator: IdentCreator<()>,
     local_types: IndexMap<WIdent, WTypeId>,
     scopes: Vec<FunctionScope>,

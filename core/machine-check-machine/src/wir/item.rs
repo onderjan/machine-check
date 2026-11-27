@@ -11,7 +11,7 @@ use syn::{
 };
 use syn_path::path;
 
-use crate::wir::{WFnSignature, WPath, WSpan, WTypeId};
+use crate::wir::{WFnSignature, WGenericPath, WSpan, WTypeId};
 
 use super::{IntoTypedSyn, WIdent, WImplItemType, YStage};
 
@@ -30,7 +30,7 @@ pub struct WItemFn<Y: YStage> {
 #[derive(Clone, Debug)]
 pub struct WItemStruct {
     pub visibility: WVisibility,
-    pub derives: Vec<WPath>,
+    pub derives: Vec<WGenericPath>,
     pub ident: WIdent,
     pub fields: IndexMap<WIdent, WField>,
 }

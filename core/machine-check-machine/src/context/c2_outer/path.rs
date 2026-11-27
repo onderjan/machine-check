@@ -5,7 +5,7 @@ use syn::{
 use crate::{
     context::WOuterContext,
     wir::{
-        WIdent, WPath, WPathGenerics, WPathSegment, WSpan, WType, WTypeId, WTypePath,
+        WGenericPath, WGenericPathSegment, WIdent, WPathGenerics, WSpan, WType, WTypeId, WTypePath,
         WTypePathSegment,
     },
     Error, ErrorType,
@@ -92,7 +92,7 @@ impl WOuterContext {
         &mut self,
         path: Path,
         self_ty: Option<WTypeId>,
-    ) -> Result<WPath, Error> {
+    ) -> Result<WGenericPath, Error> {
         let leading_colon = path.leading_colon.map(|c| WSpan::from_syn(&c));
         let mut segments = Vec::new();
         for segment in path.segments.into_iter() {
@@ -116,13 +116,13 @@ impl WOuterContext {
                 }
             };
 
-            segments.push(WPathSegment {
+            segments.push(WGenericPathSegment {
                 ident: WIdent::from_syn_ident(segment.ident),
                 generics,
             })
         }
 
-        Ok(WPath {
+        Ok(WGenericPath {
             leading_colon,
             segments,
         })

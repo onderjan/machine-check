@@ -11,7 +11,7 @@ use crate::{
         base::{base_items, base_path},
         WOuterContext,
     },
-    wir::{WSpan, WStrippedPath},
+    wir::{WSpan, WPath},
     Error, Errors,
 };
 
@@ -46,7 +46,7 @@ impl WNameContext {
         let mut ctx = WOuterContext::new();
         ctx.add_syn_items(base_path(), base_items())?;
         ctx.add_syn_items(
-            WStrippedPath {
+            WPath {
                 leading_colon: None,
                 segments: Vec::new(),
             },

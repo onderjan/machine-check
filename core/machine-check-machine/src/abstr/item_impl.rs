@@ -4,13 +4,13 @@ use crate::{
     abstr::{WAbstrItemImplTrait, YAbstr, YAbstrIfPolarity},
     wir::{
         WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody,
-        WItemImpl, WSsaLocal, WStmt, WStmtAssign, WStmtIf, WStrippedPath, YSsa,
+        WItemImpl, WSsaLocal, WStmt, WStmtAssign, WStmtIf, WPath, YSsa,
     },
 };
 
 pub fn process_item_impl(
     item_impl: WItemImpl<YSsa>,
-    machine_types: &[WStrippedPath],
+    machine_types: &[WPath],
 ) -> Vec<WItemImpl<YAbstr>> {
     let mut impl_item_fns = Vec::new();
     for impl_item_fn in item_impl.impl_item_fns {

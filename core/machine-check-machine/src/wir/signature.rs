@@ -4,7 +4,7 @@ use syn::{ImplItem, Item, ItemImpl, Token, Type, TypePath};
 
 use crate::wir::{
     IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WItemTrait,
-    WStrippedPath, WTypeId, YStage,
+    WPath, WTypeId, YStage,
 };
 
 #[derive(Debug, Clone, Copy, Hash)]
@@ -44,7 +44,7 @@ pub enum WTypeDef {
 
 #[derive(Debug, Clone)]
 pub struct WDefinitions<Y: YStage> {
-    types: IndexMap<WStrippedPath, WTypeDef>,
+    types: IndexMap<WPath, WTypeDef>,
     functions: Vec<WItemFn<Y>>,
 }
 
@@ -65,7 +65,7 @@ impl<Y: YStage> WDefinitions<Y> {
         &self.functions
     }
 
-    pub fn types(&self) -> &IndexMap<WStrippedPath, WTypeDef> {
+    pub fn types(&self) -> &IndexMap<WPath, WTypeDef> {
         &self.types
     }
 
@@ -86,11 +86,11 @@ impl<Y: YStage> WDefinitions<Y> {
         })
     }
 
-    pub fn add_trait(&mut self, path: WStrippedPath, item: WItemTrait) {
+    pub fn add_trait(&mut self, path: WPath, item: WItemTrait) {
         self.types.insert(path, WTypeDef::Trait(item));
     }
 
-    pub fn add_struct(&mut self, ty: WTypeId, path: WStrippedPath, def: WItemStruct) {
+    pub fn add_struct(&mut self, ty: WTypeId, path: WPath, def: WItemStruct) {
         self.types.insert(
             path,
             WTypeDef::Struct(WStructDef {
@@ -101,7 +101,7 @@ impl<Y: YStage> WDefinitions<Y> {
         );
     }
 
-    pub fn add_fn(&mut self, _fn_path: WStrippedPath, def: WItemFn<Y>) -> WFnId {
+    pub fn add_fn(&mut self, _fn_path: WPath, def: WItemFn<Y>) -> WFnId {
         // TODO: add fn path
         let fn_id = WFnId(self.functions.len());
         self.functions.push(def);
@@ -140,7 +140,7 @@ impl<Y: YStage> WDefinitions<Y> {
         datatype_impl.assoc_types.insert(assoc_name, def);
     }
 
-    pub fn type_def(&self, path: &WStrippedPath) -> Option<&WTypeDef> {
+    pub fn type_def(&self, path: &WPath) -> Option<&WTypeDef> {
         self.types.get(path)
     }
 
@@ -148,7 +148,7 @@ impl<Y: YStage> WDefinitions<Y> {
         &self.functions[id.0]
     }
 
-    pub fn function_by_path(&self, mut path: WStrippedPath) -> Option<&WItemFn<Y>> {
+    pub fn function_by_path(&self, mut path: WPath) -> Option<&WItemFn<Y>> {
         // pop the last path segment and find the datatype
         let last = path.segments.pop()?;
         let WTypeDef::Struct(datatype) = self.type_def(&path)? else {
@@ -159,11 +159,11 @@ impl<Y: YStage> WDefinitions<Y> {
         Some(&self.functions[fn_id.0])
     }
 
-    pub fn type_by_id(&self, id: WDatatypeId) -> Option<(&WStrippedPath, &WTypeDef)> {
+    pub fn type_by_id(&self, id: WDatatypeId) -> Option<(&WPath, &WTypeDef)> {
         self.types.get_index(id.0)
     }
 
-    pub fn type_id(&self, path: &WStrippedPath) -> Option<WDatatypeId> {
+    pub fn type_id(&self, path: &WPath) -> Option<WDatatypeId> {
         self.types.get_index_of(path).map(WDatatypeId)
     }
 

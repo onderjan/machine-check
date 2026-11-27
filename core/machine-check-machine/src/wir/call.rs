@@ -4,7 +4,7 @@ use syn::{punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprLit, ExprPat
 
 use crate::{
     util::{create_expr_ident, create_expr_path, path_matches_global_names},
-    wir::{WPath, WPathSegment, WSpan, WTypeId},
+    wir::{WGenericPathSegment, WGenericPath, WSpan, WTypeId},
 };
 
 use super::{IntoTypedSyn, WIdent};
@@ -15,7 +15,7 @@ pub use low::*;
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WCall {
-    pub fn_path: WPath,
+    pub fn_path: WGenericPath,
     pub args: Vec<WCallArg>,
 }
 
@@ -92,19 +92,19 @@ impl IntoTypedSyn<Expr> for WCall {
     }
 }
 
-fn construct_call_fn_path(fn_operand: String) -> WPath {
+fn construct_call_fn_path(fn_operand: String) -> WGenericPath {
     let span = WSpan::call_site();
     let without_leading = fn_operand
         .strip_prefix("::")
         .expect("Special function operand should have a leading prefix");
-    let segments: Vec<WPathSegment> = without_leading
+    let segments: Vec<WGenericPathSegment> = without_leading
         .split("::")
-        .map(|segment| WPathSegment {
+        .map(|segment| WGenericPathSegment {
             ident: WIdent::new(String::from(segment), span),
             generics: None,
         })
         .collect();
-    WPath {
+    WGenericPath {
         leading_colon: Some(span),
         segments,
     }

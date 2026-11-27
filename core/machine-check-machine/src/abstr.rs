@@ -8,7 +8,7 @@ use crate::{
     util::create_angle_bracketed_path_arguments,
     wir::{
         IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WSpan,
-        WSsaLocal, WStmt, WStrippedPath, WTypeDef, WTypeId, YIfPolarity, YSsa, YStage,
+        WSsaLocal, WStmt, WPath, WTypeDef, WTypeId, YIfPolarity, YSsa, YStage,
     },
 };
 
@@ -45,7 +45,7 @@ impl YIfPolarity for YAbstrIfPolarity {}
 
 #[derive(Clone, Debug, Hash)]
 pub struct WAbstrItemImplTrait {
-    pub machine_type: WStrippedPath,
+    pub machine_type: WPath,
     pub trait_: WItemImplTrait,
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
 
             if let Some(WItemImplTrait::Machine(_)) = item_impl.trait_ {
                 let super_path =
-                    WStrippedPath::from_ident(WIdent::new("super".to_string(), WSpan::call_site()));
+                    WPath::from_ident(WIdent::new("super".to_string(), WSpan::call_site()));
                 let path = super_path.join(datatype_path.clone());
                 machine_types.push(path);
             }

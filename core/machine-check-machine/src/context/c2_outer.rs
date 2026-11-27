@@ -13,7 +13,7 @@ use syn::{Item, ItemMod};
 use crate::{
     util::create_type_path,
     wir::{
-        WDefinitions, WFnId, WIdent, WInferenceType, WItemFn, WItemImpl, WSpan, WStrippedPath,
+        WDefinitions, WFnId, WIdent, WInferenceType, WItemFn, WItemImpl, WSpan, WPath,
         WType, WTypeId, WTypePath, WTypePathSegment, YBuild,
     },
     Error, ErrorType, Errors,
@@ -101,7 +101,7 @@ impl WOuterContext {
         }))
     }
 
-    pub fn add_syn_items(&mut self, base: WStrippedPath, items: Vec<Item>) -> Result<(), Errors> {
+    pub fn add_syn_items(&mut self, base: WPath, items: Vec<Item>) -> Result<(), Errors> {
         let mut errors = Vec::new();
 
         for item in items {
@@ -116,7 +116,7 @@ impl WOuterContext {
         Ok(())
     }
 
-    pub fn add_syn_item(&mut self, base: WStrippedPath, item: Item) -> Result<(), Errors> {
+    pub fn add_syn_item(&mut self, base: WPath, item: Item) -> Result<(), Errors> {
         let mut errors = Vec::new();
         eprintln!("Adding syn item {:?}", item);
 
@@ -156,17 +156,17 @@ impl WOuterContext {
         Ok(())
     }
 
-    fn process_mod(&mut self, base: WStrippedPath, item_mod: ItemMod) -> Result<(), Errors> {
+    fn process_mod(&mut self, base: WPath, item_mod: ItemMod) -> Result<(), Errors> {
         eprintln!("Should process mod {:?}", item_mod);
         let Some((_, items)) = item_mod.content else {
             return Ok(());
         };
-        let path = WStrippedPath::from_ident(WIdent::from_syn_ident(item_mod.ident));
+        let path = WPath::from_ident(WIdent::from_syn_ident(item_mod.ident));
         let base = base.join(path);
         self.add_syn_items(base, items)
     }
 
-    fn add_impl(&mut self, base: WStrippedPath, item_impl: WItemImpl<YBuild>) -> Result<(), Error> {
+    fn add_impl(&mut self, base: WPath, item_impl: WItemImpl<YBuild>) -> Result<(), Error> {
         let WInferenceType::Inferred(WType::Path(path)) =
             self.types[item_impl.self_ty.index()].clone()
         else {

@@ -1,7 +1,7 @@
 use std::fmt::{Debug, Write};
 use syn::Type;
 
-use crate::wir::{WIdent, WSpan, WStrippedPath};
+use crate::wir::{WIdent, WPath, WSpan};
 
 use super::IntoTypedSyn;
 
@@ -45,8 +45,8 @@ pub enum WInferenceType {
 }
 
 impl WTypePath {
-    pub fn without_generics(self) -> WStrippedPath {
-        WStrippedPath {
+    pub fn without_generics(self) -> WPath {
+        WPath {
             leading_colon: self.leading_colon,
             segments: self
                 .segments

@@ -15,24 +15,24 @@ pub struct WPathGenerics {
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WPathSegment {
+pub struct WGenericPathSegment {
     pub ident: WIdent,
     pub generics: Option<WPathGenerics>,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WPath {
+pub struct WGenericPath {
     pub leading_colon: Option<WSpan>,
-    pub segments: Vec<WPathSegment>,
+    pub segments: Vec<WGenericPathSegment>,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WStrippedPath {
+pub struct WPath {
     pub leading_colon: Option<WSpan>,
     pub segments: Vec<WIdent>,
 }
 
-impl Debug for WPathSegment {
+impl Debug for WGenericPathSegment {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         Debug::fmt(&self.ident, f)?;
         if let Some(generics) = &self.generics {
@@ -56,11 +56,11 @@ impl Debug for WPathSegment {
     }
 }
 
-impl WPath {
+impl WGenericPath {
     pub fn from_ident(ident: WIdent) -> Self {
-        WPath {
+        WGenericPath {
             leading_colon: None,
-            segments: vec![WPathSegment {
+            segments: vec![WGenericPathSegment {
                 ident,
                 generics: None,
             }],
@@ -112,7 +112,7 @@ impl WPath {
         }
     }
 
-    pub fn resolve_self(self, self_path: &WPath) -> Self {
+    pub fn resolve_self(self, self_path: &WGenericPath) -> Self {
         if self.leading_colon.is_some() {
             return self;
         }
@@ -133,8 +133,8 @@ impl WPath {
         }
     }
 
-    pub fn without_generics(self) -> WStrippedPath {
-        WStrippedPath {
+    pub fn without_generics(self) -> WPath {
+        WPath {
             leading_colon: self.leading_colon,
             segments: self
                 .segments
@@ -203,7 +203,7 @@ impl WPath {
     }
 }
 
-impl Debug for WPath {
+impl Debug for WGenericPath {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut skip_leading = self.leading_colon.is_none();
         for segment in &self.segments {
@@ -218,7 +218,7 @@ impl Debug for WPath {
     }
 }
 
-impl WStrippedPath {
+impl WPath {
     pub fn from_ident(ident: WIdent) -> Self {
         Self {
             leading_colon: None,
@@ -264,7 +264,7 @@ impl WStrippedPath {
     }
 }
 
-impl Debug for WStrippedPath {
+impl Debug for WPath {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.leading_colon.is_some() {
             f.write_str("::")?;

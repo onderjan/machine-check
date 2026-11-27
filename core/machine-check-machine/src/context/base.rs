@@ -1,9 +1,9 @@
 use syn::{parse_quote, punctuated::Punctuated, Item, Token};
 
-use crate::wir::{WSpan, WStrippedPath};
+use crate::wir::{WPath, WSpan};
 
-pub fn base_path() -> WStrippedPath {
-    WStrippedPath {
+pub fn base_path() -> WPath {
+    WPath {
         leading_colon: Some(WSpan::call_site()),
         segments: Vec::new(),
     }
