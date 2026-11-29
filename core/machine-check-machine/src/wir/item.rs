@@ -1,5 +1,5 @@
-use std::fmt::Debug;
 use std::hash::Hash;
+use std::{collections::BTreeMap, fmt::Debug};
 
 use indexmap::IndexMap;
 use proc_macro2::Span;
@@ -12,6 +12,7 @@ use syn::{
 };
 use syn_path::path;
 
+use crate::wir::YTac;
 use crate::{
     util::create_type_path,
     wir::{WFnSignature, WGenericPath, WPath, WSpan, WTypeId},
@@ -77,6 +78,25 @@ pub struct WItemImpl<Y: YStage> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WItemImplTrait {
     Machine(WSpan),
+}
+
+impl WItemFn<YTac> {
+    pub fn variables(&self) -> BTreeMap<WIdent, WTypeId> {
+        let mut variables = BTreeMap::new();
+
+        for arg in &self.signature.inputs {
+            variables.insert(arg.ident.clone(), arg.ty);
+        }
+
+        if let Some(body) = &self.body.0 {
+            variables.extend(
+                body.locals
+                    .iter()
+                    .map(|local| (local.ident.clone(), local.ty)),
+            );
+        }
+        variables
+    }
 }
 
 impl Hash for WItemImplTrait {

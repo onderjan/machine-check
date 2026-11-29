@@ -1,5 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use indexmap::IndexMap;
 use union_find::{UnionBySize, UnionFind};
 
@@ -15,6 +13,11 @@ impl WInferenceContext {
             self.infer_fn(fn_index)?;
         }
 
+        let types: IndexMap<_, _> = IndexMap::from_iter(
+            (0..self.types.len()).map(|type_id| (type_id, &self.types[type_id])),
+        );
+        eprintln!("Inferred types: {:#?}", types);
+
         self.into_total()
     }
 
@@ -24,18 +27,10 @@ impl WInferenceContext {
         };
         eprintln!("Inferring on {:#?}", item_fn);
 
-        let mut types = BTreeMap::new();
+        let variables = item_fn.variables();
 
-        for arg in &item_fn.signature.inputs {
-            types.insert(arg.ident.clone(), arg.ty);
-        }
         if let Some(body) = &item_fn.body.0 {
-            types.extend(
-                body.locals
-                    .iter()
-                    .map(|local| (local.ident.clone(), local.ty)),
-            );
-            self.resolve_block_constraints(fn_index, &types, &body.block.clone())?;
+            self.resolve_block_constraints(fn_index, &variables, &body.block.clone())?;
         }
 
         const MAX_ITERATIONS: u32 = 256;
@@ -48,7 +43,7 @@ impl WInferenceContext {
                 panic!("Too many inference iterations");
             }
 
-            eprintln!("Inference iteration #{i}");
+            //eprintln!("Inference iteration #{i}");
 
             self.unify_fn(fn_index)?;
 
@@ -57,7 +52,7 @@ impl WInferenceContext {
             for constraint in &noneq_constraints {
                 match constraint {
                     WConstraint::Assign(assign) => {
-                        self.resolve_assignment_constraint(fn_index, &types, assign)?;
+                        self.resolve_assignment_constraint(fn_index, &variables, assign)?;
                     }
                 }
             }
@@ -68,7 +63,7 @@ impl WInferenceContext {
                 break;
             }
         }
-        eprintln!("Inference fixpoint reached, types: {:#?}", types);
+        eprintln!("Inference fixpoint reached after {} iterations", i);
 
         Ok(())
     }
@@ -95,27 +90,12 @@ impl WInferenceContext {
             united.insert(root, next);
         }
 
-        let mut eq_classes = BTreeMap::<usize, BTreeSet<usize>>::new();
-
         for i in 0..self.types.len() {
             let root = constraints.find(i);
             let resolved = united
                 .get(&root)
                 .expect("Equality class root should have type");
             self.types[i] = resolved.clone();
-            eq_classes.entry(root).or_default().insert(i);
-        }
-
-        for i in 0..self.types.len() {
-            let root = constraints.find(i);
-
-            eprintln!(
-                "Type @{}: {:?} (root {}, equality class {:?})",
-                i,
-                &self.types[i],
-                root,
-                eq_classes.entry(root).or_default()
-            );
         }
 
         Ok(())

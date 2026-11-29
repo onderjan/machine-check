@@ -14,17 +14,17 @@ impl super::WInferenceContext {
     pub(super) fn resolve_block_constraints(
         &mut self,
         fn_index: usize,
-        types: &BTreeMap<WIdent, WTypeId>,
+        variables: &BTreeMap<WIdent, WTypeId>,
         block: &WBlock<YTac>,
     ) -> Result<(), Error> {
         for stmt in &block.stmts {
             match stmt {
                 WMacroableStmt::Assign(assign) => {
-                    self.resolve_assignment_constraint(fn_index, types, assign)?;
+                    self.resolve_assignment_constraint(fn_index, variables, assign)?;
                 }
                 WMacroableStmt::If(stmt_if) => {
-                    self.resolve_block_constraints(fn_index, types, &stmt_if.then_block)?;
-                    self.resolve_block_constraints(fn_index, types, &stmt_if.else_block)?;
+                    self.resolve_block_constraints(fn_index, variables, &stmt_if.then_block)?;
+                    self.resolve_block_constraints(fn_index, variables, &stmt_if.else_block)?;
                 }
                 WMacroableStmt::PanicMacro(_stmt_panic_macro) => {
                     // panic macro returns a never type
@@ -38,7 +38,7 @@ impl super::WInferenceContext {
     pub fn resolve_assignment_constraint(
         &mut self,
         fn_index: usize,
-        types: &BTreeMap<WIdent, WTypeId>,
+        variables: &BTreeMap<WIdent, WTypeId>,
         assign: &WStmtAssign<YTac>,
     ) -> Result<(), Error> {
         let left = match &assign.left {
@@ -56,21 +56,21 @@ impl super::WInferenceContext {
             WIndexedExpr::NonIndexed(expr) => expr,
         };
 
-        let left_ty = get_type(types, left)?;
+        let left_ty = get_type(variables, left)?;
 
         match right {
             WExpr::Move(right) => {
-                let right_ty = get_type(types, right)?;
+                let right_ty = get_type(variables, right)?;
                 self.add_eq_constraint(fn_index, left_ty, right_ty);
                 return Ok(());
             }
             WExpr::Call(call) => {
-                if self.resolve_call_constraint(fn_index, types, left_ty, call)? {
+                if self.resolve_call_constraint(fn_index, variables, left_ty, call)? {
                     return Ok(());
                 }
             }
             WExpr::Field(expr_field) => {
-                let base_ty = get_type(types, &expr_field.base)?;
+                let base_ty = get_type(variables, &expr_field.base)?;
                 // TODO: this should be in fixpoint to work with inference well
                 let mut base_ty = &self.types[base_ty.index()];
 
@@ -108,7 +108,8 @@ impl super::WInferenceContext {
                                 .get(member)
                                 .expect("Member should be in structure");
 
-                            let value_ty = types.get(value).expect("Struct value should be typed");
+                            let value_ty =
+                                variables.get(value).expect("Struct value should be typed");
                             self.add_eq_constraint(fn_index, field.ty, *value_ty);
                         }
                     }
@@ -139,23 +140,23 @@ impl super::WInferenceContext {
     fn resolve_call_constraint(
         &mut self,
         fn_index: usize,
-        types: &BTreeMap<WIdent, WTypeId>,
+        variables: &BTreeMap<WIdent, WTypeId>,
         left_ty: WTypeId,
         call: &WExprHighCall,
     ) -> Result<bool, Error> {
         match call {
             WExprHighCall::Call(call) => {
-                self.resolve_normal_call_constraint(fn_index, types, left_ty, call)
+                self.resolve_normal_call_constraint(fn_index, variables, left_ty, call)
             }
             WExprHighCall::StdUnary(unary) => {
                 // both not and neg return the same type as the operand
-                let operand_ty = get_type(types, &unary.operand)?;
+                let operand_ty = get_type(variables, &unary.operand)?;
                 self.add_eq_constraint(fn_index, left_ty, operand_ty);
                 Ok(true)
             }
             WExprHighCall::StdBinary(binary) => {
-                let a_ty = get_type(types, &binary.a)?;
-                let b_ty = get_type(types, &binary.b)?;
+                let a_ty = get_type(variables, &binary.a)?;
+                let b_ty = get_type(variables, &binary.b)?;
 
                 match binary.op {
                     IrStdBinaryOp::Eq
@@ -193,7 +194,7 @@ impl super::WInferenceContext {
     fn resolve_normal_call_constraint(
         &mut self,
         fn_index: usize,
-        types: &BTreeMap<WIdent, WTypeId>,
+        variables: &BTreeMap<WIdent, WTypeId>,
         left_ty: WTypeId,
         call: &WCall,
     ) -> Result<bool, Error> {
@@ -268,7 +269,7 @@ impl super::WInferenceContext {
                         span,
                     ));
                 };
-                let right_ty = get_type(types, ident)?;
+                let right_ty = get_type(variables, ident)?;
 
                 // add constraints
 
@@ -353,7 +354,7 @@ impl super::WInferenceContext {
                     ));
                 };
                 // the right type is a reference of left type
-                let right_ty = get_type(types, ident)?;
+                let right_ty = get_type(variables, ident)?;
 
                 let left_ty_reference = self.known_type_id(WType::Reference(left_ty, span));
                 self.add_eq_constraint(fn_index, left_ty_reference, right_ty);
@@ -399,7 +400,7 @@ impl super::WInferenceContext {
                 let constrain_ty = &arg.ty;
                 match arg_ident {
                     WCallArg::Ident(ident) => {
-                        let arg_ty = get_type(types, ident)?;
+                        let arg_ty = get_type(variables, ident)?;
                         constraints.push((arg_ty, *constrain_ty));
                     }
                     WCallArg::Literal(_lit) => {
@@ -423,8 +424,8 @@ impl super::WInferenceContext {
     }
 }
 
-fn get_type(types: &BTreeMap<WIdent, WTypeId>, ident: &WIdent) -> Result<WTypeId, Error> {
-    match types.get(ident) {
+fn get_type(variables: &BTreeMap<WIdent, WTypeId>, ident: &WIdent) -> Result<WTypeId, Error> {
+    match variables.get(ident) {
         Some(ty) => Ok(*ty),
         None => Err(Error::new(
             ErrorType::UndefinedVariable(ident.name().to_string()),
