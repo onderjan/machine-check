@@ -45,7 +45,7 @@ pub struct WFnArg {
 
 impl Debug for WFnSignature {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:?}(", self.ident)?;
+        write!(f, "fn {:?}(", self.ident)?;
         let mut first = true;
         for input in &self.inputs {
             if first {
@@ -73,6 +73,7 @@ pub struct WTacLocal {
 
 impl Debug for WTacLocal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "let ")?;
         Debug::fmt(&self.ident, f)?;
         write!(f, ": ")?;
         Debug::fmt(&self.ty, f)
@@ -121,7 +122,10 @@ impl<Y: YStage> IntoTypedSyn<ImplItemFn> for WItemFn<Y> {
     }
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Hash)]
+pub struct WOptItemFnBody<Y: YStage>(pub Option<WItemFnBody<Y>>);
+
+#[derive(Clone, Hash)]
 pub struct WItemFnBody<Y: YStage> {
     pub locals: Vec<Y::Local>,
     pub block: WBlock<Y>,
@@ -282,5 +286,45 @@ pub fn ident_type_local(
         pat,
         init: None,
         semi_token: Token![;](span),
+    }
+}
+
+impl<Y: YStage> IntoTypedSyn<Block> for WOptItemFnBody<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+        match self.0 {
+            Some(body) => body.into_typed_syn(type_fn),
+            None => Block {
+                brace_token: Default::default(),
+                stmts: Vec::new(),
+            },
+        }
+    }
+}
+
+impl<Y: YStage> Debug for WOptItemFnBody<Y> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(body) => {
+                write!(f, " ")?;
+                Debug::fmt(body, f)
+            }
+            None => write!(f, ";"),
+        }
+    }
+}
+
+impl<Y: YStage> Debug for WItemFnBody<Y> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut franz = f.debug_set();
+
+        for local in &self.locals {
+            franz.entry(local);
+        }
+
+        for stmt in &self.block.stmts {
+            franz.entry(stmt);
+        }
+
+        franz.entry(&self.result).finish()
     }
 }

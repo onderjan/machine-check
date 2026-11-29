@@ -4,7 +4,8 @@ use syn::{Block, Expr, Local, Path, Stmt, Type};
 
 use crate::wir::{
     IntoTypedSyn, WExpr, WExprHighCall, WExprLowCall, WIdent, WIndexedExpr, WIndexedIdent,
-    WItemFnBody, WItemImplTrait, WMacroableStmt, WSsaLocal, WStmt, WSynBlock, WTacLocal, WTypeId,
+    WItemFnBody, WItemImplTrait, WMacroableStmt, WOptItemFnBody, WOptSynBlock, WSsaLocal, WStmt,
+    WTacLocal, WTypeId,
 };
 
 pub trait YStage: Clone + PartialEq + Eq + Debug {
@@ -27,7 +28,7 @@ impl YStage for YBuild {
     type Local = WTacLocal;
     type ItemImplTrait = WItemImplTrait;
 
-    type FnBody = Option<WSynBlock>;
+    type FnBody = WOptSynBlock;
     type Stmt = WMacroableStmt<YTac>;
     type AssignLeft = WIndexedIdent;
     type AssignRight = WIndexedExpr<WExprHighCall>;
@@ -41,7 +42,7 @@ impl YStage for YTac {
     type Local = WTacLocal;
     type ItemImplTrait = WItemImplTrait;
 
-    type FnBody = Option<WItemFnBody<YTac>>;
+    type FnBody = WOptItemFnBody<YTac>;
     type Stmt = WMacroableStmt<YTac>;
     type AssignLeft = WIndexedIdent;
     type AssignRight = WIndexedExpr<WExprHighCall>;

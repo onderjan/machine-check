@@ -1,3 +1,4 @@
+use std::fmt::Debug;
 use std::hash::Hash;
 
 use indexmap::IndexMap;
@@ -23,7 +24,7 @@ pub struct WTraitItemFn {
     pub signature: WFnSignature,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Hash)]
 pub struct WItemFn<Y: YStage> {
     pub visibility: WVisibility,
     pub signature: WFnSignature,
@@ -211,5 +212,16 @@ impl IntoTypedSyn<Visibility> for WVisibility {
             WVisibility::Public(span) => Visibility::Public(Token![pub](span.first())),
             WVisibility::Inherited => Visibility::Inherited,
         }
+    }
+}
+
+impl<Y: YStage> Debug for WItemFn<Y> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.visibility {
+            WVisibility::Public(_) => write!(f, "pub ")?,
+            WVisibility::Inherited => {}
+        };
+        Debug::fmt(&self.signature, f)?;
+        Debug::fmt(&self.body, f)
     }
 }

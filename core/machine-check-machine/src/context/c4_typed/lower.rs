@@ -74,7 +74,7 @@ impl WTypedContext {
             output: impl_item.signature.output,
         };
 
-        let Some(body) = impl_item.body else {
+        let Some(body) = impl_item.body.0 else {
             return Ok(None);
         };
 

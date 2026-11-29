@@ -4,8 +4,8 @@ use syn::{Block, Stmt};
 use crate::{
     context::WOuterContext,
     wir::{
-        WExprProperty, WExprSubproperty, WFnSignature, WIdent, WItemFn, WProperty, WSpan,
-        WSubproperty, WSubpropertyFunc, WSynBlock, WTypeId, WVisibility,
+        WExprProperty, WExprSubproperty, WFnSignature, WIdent, WItemFn, WOptSynBlock, WProperty,
+        WSpan, WSubproperty, WSubpropertyFunc, WTypeId, WVisibility,
     },
     Errors,
 };
@@ -37,7 +37,7 @@ impl WOuterContext {
                             inputs: vec![],
                             output: self.new_bool(),
                         },
-                        body: Some(WSynBlock(Block {
+                        body: WOptSynBlock(Some(Block {
                             brace_token: Default::default(),
                             stmts: vec![Stmt::Expr(subproperty_func.expr, None)],
                         })),

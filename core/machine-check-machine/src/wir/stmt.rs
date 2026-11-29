@@ -15,8 +15,8 @@ use crate::{
 
 use super::{IntoTypedSyn, WIdent, YIfPolarity};
 
-#[derive(Clone, Hash, Debug)]
-pub struct WSynBlock(pub Block);
+#[derive(Clone, Hash)]
+pub struct WOptSynBlock(pub Option<Block>);
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub struct WBlock<Y: YStage> {
@@ -68,16 +68,10 @@ pub enum WPanicMacroKind {
     Todo,
 }
 
-impl IntoTypedSyn<Block> for WSynBlock {
+impl IntoTypedSyn<Block> for WOptSynBlock {
     fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Block {
-        self.0
-    }
-}
-
-impl IntoTypedSyn<Block> for Option<WSynBlock> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
-        match self {
-            Some(block) => block.into_typed_syn(type_fn),
+        match self.0 {
+            Some(block) => block,
             None => Block {
                 brace_token: Default::default(),
                 stmts: Vec::new(),
@@ -226,5 +220,14 @@ impl<Y: YStage> Debug for WBlock<Y> {
         }
 
         franz.finish()
+    }
+}
+
+impl Debug for WOptSynBlock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(block) => Debug::fmt(&block, f),
+            None => write!(f, ";"),
+        }
     }
 }

@@ -6,7 +6,9 @@ use crate::{
         c2_outer::{attribute::AttributeDisallower, path::WPathContext},
         WOuterContext,
     },
-    wir::{WFnArg, WFnSignature, WIdent, WItemFn, WSpan, WSynBlock, WTraitItemFn, WTypeId, YBuild},
+    wir::{
+        WFnArg, WFnSignature, WIdent, WItemFn, WOptSynBlock, WSpan, WTraitItemFn, WTypeId, YBuild,
+    },
     Error, ErrorType, Errors,
 };
 
@@ -68,11 +70,7 @@ impl WOuterContext {
         Ok(WItemFn {
             visibility,
             signature,
-            body: if internal {
-                None
-            } else {
-                Some(WSynBlock(*item_fn.block))
-            },
+            body: WOptSynBlock(if internal { None } else { Some(*item_fn.block) }),
         })
     }
 

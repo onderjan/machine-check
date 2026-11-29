@@ -5,7 +5,8 @@ use crate::{
     context::{c2_outer::path::WPathContext, WInferenceContext, WOuterContext},
     util::IdentCreator,
     wir::{
-        WFnArg, WGenericPath, WIdent, WItemFn, WItemFnBody, WSpan, WTacLocal, WTypeId, YBuild, YTac,
+        WFnArg, WGenericPath, WIdent, WItemFn, WItemFnBody, WOptItemFnBody, WSpan, WTacLocal,
+        WTypeId, YBuild, YTac,
     },
     Error, Errors,
 };
@@ -79,17 +80,17 @@ impl FunctionFolder<'_> {
 
         let mut signature = impl_item.signature;
 
-        let Some(body) = impl_item.body else {
+        let Some(body) = impl_item.body.0 else {
             return Ok(WItemFn {
                 visibility,
                 signature,
-                body: None,
+                body: WOptItemFnBody(None),
             });
         };
 
-        let block_span = WSpan::from_syn(&body.0);
+        let block_span = WSpan::from_syn(&body);
 
-        let (block, result) = self.build_block(body.0)?;
+        let (block, result) = self.build_block(body)?;
 
         let Some(result) = result else {
             return Err(Errors::single(Error::unsupported_construct(
@@ -132,7 +133,7 @@ impl FunctionFolder<'_> {
         Ok(WItemFn {
             visibility,
             signature,
-            body: Some(body),
+            body: WOptItemFnBody(Some(body)),
         })
     }
 

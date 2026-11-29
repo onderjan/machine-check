@@ -29,7 +29,7 @@ impl WInferenceContext {
         for arg in &item_fn.signature.inputs {
             types.insert(arg.ident.clone(), arg.ty);
         }
-        if let Some(body) = &item_fn.body {
+        if let Some(body) = &item_fn.body.0 {
             types.extend(
                 body.locals
                     .iter()
@@ -65,10 +65,12 @@ impl WInferenceContext {
             let new_noneq_constraints = &self.fn_constraints[fn_index].noneq;
 
             if new_noneq_constraints == &noneq_constraints {
-                eprintln!("Inference fixpoint reached");
-                return Ok(());
+                break;
             }
         }
+        eprintln!("Inference fixpoint reached, types: {:#?}", types);
+
+        Ok(())
     }
 
     fn unify_fn(&mut self, fn_index: usize) -> Result<(), Error> {
