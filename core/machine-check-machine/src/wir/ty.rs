@@ -173,7 +173,7 @@ impl Debug for WType {
                 write!(f, "&")?;
                 Debug::fmt(&type_id, f)
             }
-            WType::Number(num, _span) => Debug::fmt(&num, f),
+            WType::Number(num, _span) => write!(f, "number {}", num),
         }
     }
 }
@@ -183,8 +183,8 @@ impl Debug for WInferenceType {
         match self {
             Self::Inferred(ty) => Debug::fmt(&ty, f),
             Self::Infer(_span) => write!(f, "_"),
-            Self::Generic(_span) => write!(f, "T"),
-            Self::ConstU32(_span) => write!(f, "const T: u32"),
+            Self::Generic(_span) => write!(f, "generic"),
+            Self::ConstU32(_span) => write!(f, "const u32"),
         }
     }
 }
