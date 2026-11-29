@@ -300,8 +300,6 @@ impl WLowContext {
     }
 
     pub fn into_iir(self) -> Result<IDescription, Error> {
-        //eprintln!("Converting into IIR: {:#?}", self);
-
         let mut structs = IndexMap::new();
 
         for (_path, type_def) in self.definitions.types() {

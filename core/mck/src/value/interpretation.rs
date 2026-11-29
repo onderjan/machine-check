@@ -32,7 +32,6 @@ impl<I: InterpretationIndex, V: Join + Debug> Interpretation<I, V> {
     }
 
     pub fn insert_value(&mut self, var_id: I, value: V) {
-        //eprintln!("Inserting {:?} -> {:?} to {:?}", var_id, value, self);
         if self.values.insert(var_id, value).is_some() {
             panic!("Interpretation value should not be inserted twice");
         }

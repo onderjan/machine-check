@@ -22,6 +22,7 @@ impl WInferenceContext {
         let Some(item_fn) = &self.definitions.functions()[fn_index] else {
             return Ok(());
         };
+        eprintln!("Inferring on {:#?}", item_fn);
 
         let mut types = BTreeMap::new();
 
@@ -53,11 +54,6 @@ impl WInferenceContext {
 
             let noneq_constraints = std::mem::take(&mut self.fn_constraints[fn_index].noneq);
 
-            eprintln!(
-                "Unified, resolving non-equality constraints: {:?}",
-                noneq_constraints
-            );
-
             for constraint in &noneq_constraints {
                 match constraint {
                     WConstraint::Assign(assign) => {
@@ -68,11 +64,6 @@ impl WInferenceContext {
 
             let new_noneq_constraints = &self.fn_constraints[fn_index].noneq;
 
-            eprintln!(
-                "Resolved non-equality constraints: {:?}",
-                new_noneq_constraints
-            );
-
             if new_noneq_constraints == &noneq_constraints {
                 eprintln!("Inference fixpoint reached");
                 return Ok(());
@@ -82,7 +73,6 @@ impl WInferenceContext {
 
     fn unify_fn(&mut self, fn_index: usize) -> Result<(), Error> {
         let constraints = &mut self.fn_constraints[fn_index].eq;
-        eprintln!("Unifying {:?}", constraints);
 
         while self.types.len() >= constraints.size() {
             constraints.insert(UnionBySize::default());
@@ -141,7 +131,6 @@ impl WInferenceContext {
             let ty = match ty {
                 WInferenceType::Inferred(ty) => ty,
                 WInferenceType::Infer(_span) => {
-                    eprintln!("Inference failed on {:#?}", self.definitions);
                     return Err(Error::new(ErrorType::InferenceFailure, span));
                 }
                 WInferenceType::Generic(_) | WInferenceType::ConstU32(_) => {

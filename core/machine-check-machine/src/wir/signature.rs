@@ -57,7 +57,6 @@ impl<Y: YStage> WDefinitions<Y> {
 
     pub fn remove_base(&mut self) {
         self.types.retain(|key, _value| key.leading_colon.is_none());
-        eprintln!("Removed base from {:#?}", self);
     }
 
     pub fn functions(&self) -> &Vec<Option<WItemFn<Y>>> {

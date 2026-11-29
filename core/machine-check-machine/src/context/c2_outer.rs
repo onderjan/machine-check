@@ -157,7 +157,6 @@ impl WOuterContext {
     }
 
     fn process_mod(&mut self, base: WPath, item_mod: ItemMod) -> Result<(), Errors> {
-        eprintln!("Should process mod {:?}", item_mod);
         let Some((_, items)) = item_mod.content else {
             return Ok(());
         };

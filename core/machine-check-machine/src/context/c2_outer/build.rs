@@ -122,7 +122,6 @@ impl FunctionFolder<'_> {
             result,
         };
 
-        eprintln!("Adding params: {:?}", self.added_params);
         for (param_ident, param_ty) in self.added_params {
             signature.inputs.push(WFnArg {
                 ident: param_ident,

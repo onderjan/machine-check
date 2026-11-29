@@ -17,16 +17,12 @@ impl super::WInferenceContext {
         types: &BTreeMap<WIdent, WTypeId>,
         block: &WBlock<YTac>,
     ) -> Result<(), Error> {
-        eprintln!("Adding constraints for block {:?}", block);
         for stmt in &block.stmts {
-            eprintln!("Should add constraints for statement {:#?}", stmt);
-
             match stmt {
                 WMacroableStmt::Assign(assign) => {
                     self.resolve_assignment_constraint(fn_index, types, assign)?;
                 }
                 WMacroableStmt::If(stmt_if) => {
-                    eprintln!("Should add constraints for if {:#?}", stmt_if);
                     self.resolve_block_constraints(fn_index, types, &stmt_if.then_block)?;
                     self.resolve_block_constraints(fn_index, types, &stmt_if.else_block)?;
                 }
@@ -45,7 +41,6 @@ impl super::WInferenceContext {
         types: &BTreeMap<WIdent, WTypeId>,
         assign: &WStmtAssign<YTac>,
     ) -> Result<(), Error> {
-        eprintln!("Resolving assignment constraint: {:?}", assign);
         let left = match &assign.left {
             WIndexedIdent::Indexed(_wident, _wident1) => {
                 //todo!("Constraints for indexed left")
@@ -60,10 +55,6 @@ impl super::WInferenceContext {
             }
             WIndexedExpr::NonIndexed(expr) => expr,
         };
-        eprintln!(
-            "Should add constraints for left {:?}, right {:?}",
-            left, right
-        );
 
         let left_ty = get_type(types, left)?;
 
@@ -83,21 +74,16 @@ impl super::WInferenceContext {
                 // TODO: this should be in fixpoint to work with inference well
                 let mut base_ty = &self.types[base_ty.index()];
 
-                eprintln!("Field {:?}: base type {:?}", expr_field, base_ty);
-
                 while let WInferenceType::Inferred(WType::Reference(ty, _span)) = base_ty {
                     base_ty = &self.types[ty.index()];
                 }
 
                 if let WInferenceType::Inferred(WType::Path(base_path)) = base_ty {
-                    eprintln!("Field {:?}: base path {:?}", expr_field, base_path);
                     let base_path = base_path.clone().without_generics();
                     let base_def = self.definitions.type_def(&base_path);
-                    eprintln!("Base def: {:?}", base_def);
                     if let Some(WTypeDef::Struct(base_def)) = base_def {
                         if let Some(field) = base_def.item.fields.get(&expr_field.member) {
                             // TODO: dereference
-                            eprintln!("Member type: {:?}", field);
                             self.add_eq_constraint(fn_index, left_ty, field.ty);
                             return Ok(());
                         }
@@ -115,7 +101,6 @@ impl super::WInferenceContext {
                     if let Some(WTypeDef::Struct(struct_def)) =
                         self.definitions.type_def(&struct_path).cloned()
                     {
-                        eprintln!("Struct def: {:?}", struct_def);
                         for (member, value) in &expr_struct.fields {
                             let field = struct_def
                                 .item
@@ -158,7 +143,6 @@ impl super::WInferenceContext {
         left_ty: WTypeId,
         call: &WExprHighCall,
     ) -> Result<bool, Error> {
-        eprintln!("Call");
         match call {
             WExprHighCall::Call(call) => {
                 self.resolve_normal_call_constraint(fn_index, types, left_ty, call)
@@ -213,17 +197,11 @@ impl super::WInferenceContext {
         left_ty: WTypeId,
         call: &WCall,
     ) -> Result<bool, Error> {
-        eprintln!("Resolving normal call constraint for call {:?}", call);
         if call.fn_path.leading_colon.is_some() && call.fn_path.segments.len() == 3 {
             let segments = &call.fn_path.segments;
             let is_bitvector = segments[1].ident.name() == "Bitvector";
             let is_unsigned = segments[1].ident.name() == "Unsigned";
             let is_signed = segments[1].ident.name() == "Signed";
-
-            eprintln!(
-                "Bitvector: {}, unsigned: {}, signed: {}",
-                is_bitvector, is_unsigned, is_signed
-            );
 
             if segments[0].ident.name() == "machine_check"
                 && (is_bitvector || is_unsigned || is_signed)
@@ -258,8 +236,6 @@ impl super::WInferenceContext {
                 && segments[2].ident.name() == "new_filled"
                 && call.args.len() == 1
             {
-                eprintln!("Making new filled {:?}", call);
-
                 // TODO: add constraints
                 return Ok(true);
             }
@@ -298,7 +274,6 @@ impl super::WInferenceContext {
 
                 let right_ty = &self.types[right_ty.index()];
 
-                eprintln!("Should add ext constraints, right type: {:?}", right_ty);
                 match right_ty {
                     WInferenceType::Inferred(WType::Path(path)) => {
                         if path.matches_absolute(&["machine_check", "Bitvector"])
@@ -323,11 +298,7 @@ impl super::WInferenceContext {
                         return Ok(true);
                     }
                     _ => {
-                        // non-path ext
-                        eprintln!(
-                            "Non-path ext right type {:?} from ident {:?}",
-                            right_ty, ident
-                        );
+                        // TODO: non-path ext
                     }
                 }
 
@@ -356,7 +327,6 @@ impl super::WInferenceContext {
                     if generics.arguments.len() == 1 {
                         // add constraint for the left type
                         let into_ty = generics.arguments[0];
-                        eprintln!("Adding Into constraint: {:?} == {:?}", left_ty, into_ty);
                         self.add_eq_constraint(fn_index, left_ty, into_ty);
                     }
                 }
@@ -369,7 +339,6 @@ impl super::WInferenceContext {
                 && segments[2].ident.name() == "Clone"
                 && segments[3].ident.name() == "clone"
             {
-                eprintln!("Processing Clone");
                 let span = call.fn_path.span();
                 if call.args.len() != 1 {
                     return Err(Error::new(

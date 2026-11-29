@@ -57,7 +57,6 @@ impl WOuterContext {
                 if type_path.leading_colon.is_none() && type_path.segments.len() == 1 {
                     let ident = &type_path.segments[0].ident;
                     if let Some(generic_ty) = path_context.generic_types.get(ident) {
-                        eprintln!("Found generic type: {:?}", generic_ty);
                         return Ok(*generic_ty);
                     }
                 }
