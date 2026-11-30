@@ -93,12 +93,8 @@ impl WTypedContext {
                 let path = path.clone().without_generics();
 
                 let Some(type_id) = self.definitions.type_id(&path) else {
-                    // TODO: resolve which types are needed to lower and panic here
-                    //panic!("Unknown type {:?}", path);
-                    return Ok(IGeneralType::Normal(IType {
-                        reference: IrReference::None,
-                        inner: IElementaryType::Boolean,
-                    }));
+                    // the type should be defined as the type-checking passed
+                    panic!("Cannot lower type {:?}", path);
                 };
                 Ok(IGeneralType::Normal(IType {
                     reference: IrReference::None,
