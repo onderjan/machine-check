@@ -7,6 +7,19 @@ use crate::{
     ir_common::{IrReference, IrTypeArray},
 };
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ITypeId(usize);
+
+impl ITypeId {
+    pub fn from_index(index: usize) -> ITypeId {
+        Self(index)
+    }
+
+    pub fn index(&self) -> usize {
+        self.0
+    }
+}
+
 #[derive(Clone, Hash, PartialEq, Eq, Serialize, Deserialize)]
 pub enum IElementaryType {
     Bitvector(u32),
@@ -60,5 +73,11 @@ impl Debug for IGeneralType {
             Self::PhiArg(inner) => write!(f, "::mck::PhiArg<{:?}>", inner),
             Self::PanicResult(inner) => write!(f, "::mck::PanicResult<{:?}>", inner),
         }
+    }
+}
+
+impl Debug for ITypeId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "@@{}", self.0)
     }
 }

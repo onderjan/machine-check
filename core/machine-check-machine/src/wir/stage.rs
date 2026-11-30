@@ -1,5 +1,6 @@
 use std::{fmt::Debug, hash::Hash};
 
+use machine_check_common::iir::ty::ITypeId;
 use syn::{Block, Expr, Local, Path, Stmt, Type};
 
 use crate::wir::{
@@ -82,22 +83,20 @@ impl YStage for YSsa {
     type IfPolarity = WNoIfPolarity;
 }
 
-/*
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct YIr;
 
 impl YStage for YIr {
-    type TypeId = WTypeId;
-    type Local = WSsaLocal<WTypeId>;
+    type TypeId = ITypeId;
+    type Local = WSsaLocal<ITypeId>;
     type ItemImplTrait = WItemImplTrait;
 
     type FnBody = WItemFnBody<YIr>;
     type Stmt = WStmt<YIr>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
+    type AssignRight = WExpr<ITypeId, WExprLowCall<ITypeId>>;
     type IfPolarity = WNoIfPolarity;
 }
-*/
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WNoIfPolarity;

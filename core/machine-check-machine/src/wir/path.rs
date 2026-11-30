@@ -32,6 +32,24 @@ pub struct WPath {
     pub segments: Vec<WIdent>,
 }
 
+impl<T: Clone> WPathGenerics<T> {
+    pub fn remap<R: Clone>(self, remap_fn: &impl Fn(T) -> R) -> WPathGenerics<R> {
+        WPathGenerics {
+            turbofish: self.turbofish,
+            arguments: self.arguments.into_iter().map(remap_fn).collect(),
+        }
+    }
+}
+
+impl<T: Clone> WGenericPathSegment<T> {
+    pub fn remap<R: Clone>(self, remap_fn: &impl Fn(T) -> R) -> WGenericPathSegment<R> {
+        WGenericPathSegment {
+            ident: self.ident,
+            generics: self.generics.map(|generics| generics.remap(remap_fn)),
+        }
+    }
+}
+
 impl<T: Clone + Debug> Debug for WGenericPathSegment<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         Debug::fmt(&self.ident, f)?;
@@ -200,6 +218,19 @@ impl<T: Clone> WGenericPath<T> {
             }
         }
         true
+    }
+
+    pub fn remap<R: Clone>(self, remap_fn: &impl Fn(T) -> R) -> WGenericPath<R> {
+        let leading_colon = self.leading_colon;
+        let segments = self
+            .segments
+            .into_iter()
+            .map(|segment| segment.remap(remap_fn))
+            .collect();
+        WGenericPath {
+            leading_colon,
+            segments,
+        }
     }
 }
 

@@ -1,13 +1,12 @@
+use machine_check_common::iir::ty::ITypeId;
 use proc_macro2::Span;
 use std::fmt::Debug;
 use syn::{
-    punctuated::Punctuated, spanned::Spanned, token::Paren, Block, FnArg, Generics, ImplItemFn,
-    ImplItemType, ItemFn, Local, Pat, PatIdent, PatType, Receiver, Signature, Stmt, Token, Type,
-    TypePath, TypeReference,
+    Block, Generics, ImplItemFn, ImplItemType, ItemFn, Local, Pat, PatIdent, PatType, Stmt, Token,
+    Type, TypePath,
 };
-use syn_path::path;
 
-use crate::wir::{WBlock, WGenericPath, WItemFn, WVisibility};
+use crate::wir::{WBlock, WGenericPath, WItemFn, WTypeId, WVisibility};
 
 use super::{IntoTypedSyn, WIdent, YStage};
 
@@ -16,6 +15,19 @@ pub struct WImplItemType<T: Clone> {
     pub visibility: WVisibility,
     pub left_ident: WIdent,
     pub right_path: WGenericPath<T>,
+}
+
+impl WImplItemType<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WImplItemType<ITypeId> {
+        let visibility = self.visibility;
+        let left_ident = self.left_ident;
+        let right_path = self.right_path.remap(remap_fn);
+        WImplItemType {
+            visibility,
+            left_ident,
+            right_path,
+        }
+    }
 }
 
 impl<T: Clone + Debug> Debug for WImplItemType<T> {
@@ -159,82 +171,6 @@ impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for Option<WItemFnBody<Y>> {
                 brace_token: Default::default(),
                 stmts: Vec::new(),
             },
-        }
-    }
-}
-
-impl<Y: YStage> IntoTypedSyn<Y::TypeId, ItemFn> for WItemFn<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> ItemFn {
-        let span = Span::call_site();
-
-        let body = self.body.into_typed_syn(type_fn);
-
-        ItemFn {
-            attrs: Vec::new(),
-            vis: self.visibility.into_typed_syn(type_fn),
-            sig: Signature {
-                constness: None,
-                asyncness: None,
-                unsafety: None,
-                abi: None,
-                fn_token: Token![fn](span),
-                ident: self.signature.ident.into(),
-                generics: Generics::default(),
-                paren_token: Paren::default(),
-                inputs: Punctuated::from_iter(self.signature.inputs.into_iter().map(|fn_arg| {
-                    if fn_arg.ident.name() == "self" {
-                        // instead of the actual type, which may be converted to a non-Self path,
-                        // create a dummy type for the receiver
-                        let fn_arg_ty = type_fn(fn_arg.ty);
-                        let ty_span = fn_arg_ty.span();
-                        let self_ty = Type::Path(TypePath {
-                            qself: None,
-                            path: path!(Self),
-                        });
-                        let (ty, reference) = if let Type::Reference(_) = fn_arg_ty {
-                            (
-                                Type::Reference(TypeReference {
-                                    and_token: Token![&](ty_span),
-                                    lifetime: None,
-                                    mutability: None,
-                                    elem: Box::new(self_ty),
-                                }),
-                                Some((Token![&](span), None)),
-                            )
-                        } else {
-                            (self_ty, None)
-                        };
-
-                        FnArg::Receiver(Receiver {
-                            attrs: Vec::new(),
-                            reference,
-                            mutability: None,
-                            self_token: Token![self](span),
-                            colon_token: None,
-                            ty: Box::new(ty),
-                        })
-                    } else {
-                        FnArg::Typed(syn::PatType {
-                            attrs: Vec::new(),
-                            pat: Box::new(Pat::Ident(syn::PatIdent {
-                                attrs: Vec::new(),
-                                by_ref: None,
-                                mutability: None,
-                                ident: fn_arg.ident.into(),
-                                subpat: None,
-                            })),
-                            colon_token: Token![:](span),
-                            ty: Box::new(type_fn(fn_arg.ty)),
-                        })
-                    }
-                })),
-                variadic: None,
-                output: syn::ReturnType::Type(
-                    Token![->](span),
-                    Box::new(type_fn(self.signature.output)),
-                ),
-            },
-            block: Box::new(body),
         }
     }
 }

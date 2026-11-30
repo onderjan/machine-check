@@ -1,3 +1,4 @@
+use machine_check_common::iir::ty::ITypeId;
 use quote::ToTokens;
 use syn::{
     punctuated::Punctuated, Expr, ExprField, ExprIndex, ExprLit, ExprMacro, ExprStruct, FieldValue,
@@ -12,10 +13,10 @@ use crate::{
         create_expr_reference, create_ident, create_impl_item_fn, create_let, create_let_bare,
         create_type_path, create_type_reference, ArgType,
     },
-    wir::{WItemStruct, WTypeId},
+    wir::WItemStruct,
 };
 
-pub fn from_runtime_fn(item_struct: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ImplItemFn {
+pub fn from_runtime_fn(item_struct: &WItemStruct<ITypeId>, ctx: &WLowContext) -> ImplItemFn {
     let span = item_struct.span().first();
     let runtime_ident = Ident::new("__mck_runtime", span);
     let runtime_ty =
@@ -92,7 +93,7 @@ pub fn from_runtime_fn(item_struct: &WItemStruct<WTypeId>, ctx: &WLowContext) ->
     )
 }
 
-pub fn to_runtime_fn(item_struct: &WItemStruct<WTypeId>) -> ImplItemFn {
+pub fn to_runtime_fn(item_struct: &WItemStruct<ITypeId>) -> ImplItemFn {
     let span = item_struct.span().first();
 
     let self_ident = Ident::new("self", span);

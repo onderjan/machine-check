@@ -1,3 +1,4 @@
+use machine_check_common::iir::ty::ITypeId;
 use syn::{punctuated::Punctuated, Expr, ExprStruct, ImplItem, ImplItemFn, ItemImpl, Stmt};
 use syn_path::path;
 
@@ -9,10 +10,10 @@ use crate::{
         create_item_impl, create_let_bare, create_path_from_ident, create_self, create_self_arg,
         create_type_path, ArgType,
     },
-    wir::{WItemStruct, WTypeId},
+    wir::WItemStruct,
 };
 
-pub fn phi_impl(item_struct: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ItemImpl {
+pub fn phi_impl(item_struct: &WItemStruct<ITypeId>, ctx: &WLowContext) -> ItemImpl {
     let phi_fn = phi_fn(item_struct, ctx);
 
     create_item_impl(
@@ -22,7 +23,7 @@ pub fn phi_impl(item_struct: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ItemIm
     )
 }
 
-fn phi_fn(s: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ImplItemFn {
+fn phi_fn(s: &WItemStruct<ITypeId>, ctx: &WLowContext) -> ImplItemFn {
     // phi each field together
     let self_arg = create_self_arg(ArgType::Normal);
     let other_ident = create_ident("other");

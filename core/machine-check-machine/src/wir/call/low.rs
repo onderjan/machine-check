@@ -1,4 +1,4 @@
-use machine_check_common::ir_common::IrTypeArray;
+use machine_check_common::{iir::ty::ITypeId, ir_common::IrTypeArray};
 use proc_macro2::Span;
 use std::fmt::Debug;
 use syn::{
@@ -8,7 +8,10 @@ use syn::{
     Type,
 };
 
-use crate::{util::create_expr_ident, wir::IntoTypedSyn};
+use crate::{
+    util::create_expr_ident,
+    wir::{IntoTypedSyn, WExpr, WExprField, WExprStruct, WTypeId},
+};
 
 use super::{WCall, WIdent, WMckBinary, WMckUnary};
 
@@ -319,3 +322,50 @@ impl WExprLowCall {
     }
 }
 */
+
+impl WExpr<WTypeId, WExprLowCall<WTypeId>> {
+    pub fn remap(
+        self,
+        remap_fn: &impl Fn(WTypeId) -> ITypeId,
+    ) -> WExpr<ITypeId, WExprLowCall<ITypeId>> {
+        match self {
+            WExpr::Move(ident) => WExpr::Move(ident),
+            WExpr::Call(call) => WExpr::Call(call.remap(remap_fn)),
+            WExpr::Field(expr) => WExpr::Field(WExprField {
+                base: expr.base,
+                member: expr.member,
+            }),
+            WExpr::Struct(expr) => WExpr::Struct(WExprStruct {
+                ty: remap_fn(expr.ty),
+                fields: expr.fields,
+            }),
+            WExpr::Reference(expr) => WExpr::Reference(expr),
+            WExpr::Lit(expr) => WExpr::Lit(expr),
+        }
+    }
+}
+
+impl WExprLowCall<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WExprLowCall<ITypeId> {
+        match self {
+            WExprLowCall::Call(call) => WExprLowCall::Call(call.remap(remap_fn)),
+            WExprLowCall::MckUnary(call) => WExprLowCall::MckUnary(call),
+            WExprLowCall::MckBinary(call) => WExprLowCall::MckBinary(call),
+            WExprLowCall::MckExt(call) => WExprLowCall::MckExt(call),
+            WExprLowCall::MckNew(call) => WExprLowCall::MckNew(call),
+            WExprLowCall::StdClone(call) => WExprLowCall::StdClone(call),
+            WExprLowCall::Phi(call) => WExprLowCall::Phi(call),
+            WExprLowCall::PhiTaken(call) => WExprLowCall::PhiTaken(call),
+            WExprLowCall::PhiNotTaken => WExprLowCall::PhiNotTaken,
+        }
+    }
+}
+
+impl WCall<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WCall<ITypeId> {
+        WCall {
+            fn_path: self.fn_path.remap(remap_fn),
+            args: self.args,
+        }
+    }
+}

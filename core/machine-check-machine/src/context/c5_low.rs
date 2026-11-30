@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 use machine_check_common::{
     iir::{
         description::{IDescription, IStruct, ITrait},
-        ty::{IElementaryType, IGeneralType, IType},
+        ty::{IElementaryType, IGeneralType, IType, ITypeId},
     },
     ir_common::IrReference,
 };
@@ -16,7 +16,7 @@ use syn::{
 };
 
 use crate::{
-    wir::{WDatatypeId, WDefinitions, WItemImplTrait, WTypeDef, WTypeId, YSsa},
+    wir::{WDatatypeId, WDefinitions, WItemImplTrait, WTypeDef, YIr},
     Error,
 };
 
@@ -26,7 +26,7 @@ mod property;
 
 #[derive(Debug, Clone)]
 pub struct WLowContext {
-    definitions: WDefinitions<YSsa>,
+    definitions: WDefinitions<YIr>,
     types: Vec<WLoweredType>,
 }
 
@@ -36,15 +36,15 @@ pub(super) struct WLoweredType {
 }
 
 impl WLowContext {
-    pub(super) fn new(definitions: WDefinitions<YSsa>, types: Vec<WLoweredType>) -> Self {
+    pub(super) fn new(definitions: WDefinitions<YIr>, types: Vec<WLoweredType>) -> Self {
         Self { definitions, types }
     }
 
-    pub fn definitions(&self) -> &WDefinitions<YSsa> {
+    pub fn definitions(&self) -> &WDefinitions<YIr> {
         &self.definitions
     }
 
-    pub fn id_type_def(&self, id: WTypeId) -> &WTypeDef<WTypeId> {
+    pub fn id_type_def(&self, id: ITypeId) -> &WTypeDef<ITypeId> {
         let ty = self.id_type(id);
         assert!(matches!(ty.reference, IrReference::None));
         let IElementaryType::Struct(struct_id) = ty.inner else {
@@ -61,7 +61,7 @@ impl WLowContext {
         type_def
     }
 
-    pub fn id_general_type(&self, id: WTypeId) -> IGeneralType {
+    pub fn id_general_type(&self, id: ITypeId) -> IGeneralType {
         self.types
             .get(id.index())
             .expect("Type id should be present")
@@ -69,7 +69,7 @@ impl WLowContext {
             .clone()
     }
 
-    pub fn id_type(&self, id: WTypeId) -> IType {
+    pub fn id_type(&self, id: ITypeId) -> IType {
         let result = self.id_general_type(id);
         match result {
             IGeneralType::Normal(ty) => ty,
@@ -79,7 +79,7 @@ impl WLowContext {
         }
     }
 
-    pub fn id_syn_type(&self, id: WTypeId, submodule: &str) -> Type {
+    pub fn id_syn_type(&self, id: ITypeId, submodule: &str) -> Type {
         enum Outer {
             None,
             PhiArg,
@@ -282,7 +282,7 @@ impl WLowContext {
         }
     }
 
-    pub fn id_elementary_type(&self, id: WTypeId) -> IElementaryType {
+    pub fn id_elementary_type(&self, id: ITypeId) -> IElementaryType {
         let result = self.id_type(id);
         if !matches!(result.reference, IrReference::None) {
             panic!(
@@ -296,7 +296,7 @@ impl WLowContext {
     pub fn into_syn(self, submodule: &str) -> Vec<Item> {
         self.definitions
             .clone()
-            .into_syn(&|type_id: WTypeId| -> Type { self.id_syn_type(type_id, submodule) })
+            .into_syn(&|type_id: ITypeId| -> Type { self.id_syn_type(type_id, submodule) })
     }
 
     pub fn into_iir(self) -> Result<IDescription, Error> {

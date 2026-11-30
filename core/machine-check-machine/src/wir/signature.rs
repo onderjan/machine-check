@@ -1,10 +1,11 @@
 use indexmap::IndexMap;
+use machine_check_common::iir::ty::ITypeId;
 use proc_macro2::Span;
 use syn::{ImplItem, Item, ItemImpl, Token, Type, TypePath};
 
 use crate::wir::{
     IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WItemTrait, WPath,
-    YStage,
+    WTypeId, YStage,
 };
 
 #[derive(Debug, Clone, Copy, Hash)]
@@ -56,7 +57,51 @@ pub struct WDefinitions<Y: YStage> {
     functions: Vec<Option<WItemFn<Y>>>,
 }
 
+impl WDatatypeImpl<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WDatatypeImpl<ITypeId> {
+        let assoc_types = self
+            .assoc_types
+            .into_iter()
+            .map(|(ident, assoc_type)| (ident, assoc_type.remap(remap_fn)))
+            .collect();
+        let functions = self.functions;
+        WDatatypeImpl {
+            assoc_types,
+            functions,
+        }
+    }
+}
+
+impl WStructDef<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WStructDef<ITypeId> {
+        let item = self.item.remap(remap_fn);
+        let impls = self
+            .impls
+            .into_iter()
+            .map(|(key, value)| (key, value.remap(remap_fn)))
+            .collect();
+
+        WStructDef { item, impls }
+    }
+}
+
+impl WTypeDef<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WTypeDef<ITypeId> {
+        match self {
+            WTypeDef::Trait(def) => WTypeDef::Trait(def.remap(remap_fn)),
+            WTypeDef::Struct(def) => WTypeDef::Struct(def.remap(remap_fn)),
+        }
+    }
+}
+
 impl<Y: YStage> WDefinitions<Y> {
+    pub fn new(
+        types: IndexMap<WPath, WTypeDef<Y::TypeId>>,
+        functions: Vec<Option<WItemFn<Y>>>,
+    ) -> Self {
+        Self { types, functions }
+    }
+
     pub fn empty() -> Self {
         Self {
             types: IndexMap::new(),

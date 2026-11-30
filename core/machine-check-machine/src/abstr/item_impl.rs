@@ -4,12 +4,12 @@ use crate::{
     abstr::{WAbstrItemImplTrait, YAbstr, YAbstrIfPolarity},
     wir::{
         WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody,
-        WItemImpl, WPath, WSsaLocal, WStmt, WStmtAssign, WStmtIf, YSsa,
+        WItemImpl, WPath, WSsaLocal, WStmt, WStmtAssign, WStmtIf, YIr,
     },
 };
 
 pub fn process_item_impl(
-    item_impl: WItemImpl<YSsa>,
+    item_impl: WItemImpl<YIr>,
     machine_types: &[WPath],
 ) -> Vec<WItemImpl<YAbstr>> {
     let mut impl_item_fns = Vec::new();
@@ -41,7 +41,7 @@ pub fn process_item_impl(
     results
 }
 
-pub fn fold_impl_item_fn(impl_item_fn: WItemFn<YSsa>) -> WItemFn<YAbstr> {
+pub fn fold_impl_item_fn(impl_item_fn: WItemFn<YIr>) -> WItemFn<YAbstr> {
     let signature = WFnSignature {
         ident: impl_item_fn.signature.ident,
         inputs: impl_item_fn.signature.inputs,
@@ -92,7 +92,7 @@ struct AbstractConverter {
 }
 
 impl AbstractConverter {
-    fn fold_block(&mut self, block: WBlock<YSsa>) -> WBlock<YAbstr> {
+    fn fold_block(&mut self, block: WBlock<YIr>) -> WBlock<YAbstr> {
         WBlock {
             stmts: block
                 .stmts
@@ -102,7 +102,7 @@ impl AbstractConverter {
         }
     }
 
-    fn fold_stmt(&mut self, stmt: WStmt<YSsa>) -> Vec<WStmt<YAbstr>> {
+    fn fold_stmt(&mut self, stmt: WStmt<YIr>) -> Vec<WStmt<YAbstr>> {
         match stmt {
             WStmt::Assign(stmt_assign) => {
                 vec![WStmt::Assign(WStmtAssign {
@@ -114,7 +114,7 @@ impl AbstractConverter {
         }
     }
 
-    fn fold_if(&mut self, stmt_if: WStmtIf<YSsa>) -> Vec<WStmt<YAbstr>> {
+    fn fold_if(&mut self, stmt_if: WStmtIf<YIr>) -> Vec<WStmt<YAbstr>> {
         // split into two if statements with then branch for each branch of original:
         // 1. can be true
         // 2. can be false
@@ -136,7 +136,7 @@ impl AbstractConverter {
         &mut self,
         condition: &WIdent,
         polarity: bool,
-        mut taken_block: WBlock<YSsa>,
+        mut taken_block: WBlock<YIr>,
     ) -> WStmtIf<YAbstr> {
         // first, make sure that if we use variables from above scopes,
         // they are appropriately cloned
@@ -168,7 +168,7 @@ impl AbstractConverter {
 
     fn process_taken_branch_block(
         &mut self,
-        taken_block: WBlock<YSsa>,
+        taken_block: WBlock<YIr>,
     ) -> (WBlock<YAbstr>, WBlock<YAbstr>) {
         // change Taken statements to MaybeTaken and also add them changed to NotTaken to else block
         // eliminate the NotTaken statements
@@ -221,8 +221,8 @@ impl AbstractConverter {
 
     /*fn process_used_open_ident(
         &mut self,
-        taken_block: &mut WBlock<YSsa>,
-        added_start_stmts: &mut Vec<WStmt<YSsa>>,
+        taken_block: &mut WBlock<YIr>,
+        added_start_stmts: &mut Vec<WStmt<YIr>>,
         used_open_ident: WIdent,
     ) {
         /*let Some(local) = self.get_from_locals_and_idents(&used_open_ident) else {
@@ -319,7 +319,7 @@ impl AbstractConverter {
 }
 
 /*
-fn replace_stmt_ident(stmt: &mut WStmt<YSsa>, original: &WIdent, replacement: &WIdent) {
+fn replace_stmt_ident(stmt: &mut WStmt<YIr>, original: &WIdent, replacement: &WIdent) {
     match stmt {
         WStmt::Assign(stmt_assign) => match &mut stmt_assign.right {
             WExpr::Move(ident) | WExpr::Reference(WExprReference::Ident(ident)) => {

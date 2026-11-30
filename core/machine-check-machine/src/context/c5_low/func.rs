@@ -9,7 +9,7 @@ use machine_check_common::iir::{
 
 use crate::{
     context::WLowContext,
-    wir::{WBlock, WItemFn, WStmt, YSsa},
+    wir::{WBlock, WItemFn, WStmt, YIr},
     Error,
 };
 
@@ -30,7 +30,7 @@ impl WFnData<'_> {
     }
 }
 
-impl WItemFn<YSsa> {
+impl WItemFn<YIr> {
     pub(super) fn into_declaration(self, ctx: &WLowContext) -> Result<IFnDeclaration, Error> {
         let mut next_var_id = 0;
 
@@ -108,7 +108,7 @@ impl WItemFn<YSsa> {
     }
 }
 
-impl WBlock<YSsa> {
+impl WBlock<YIr> {
     pub(super) fn into_iir(self, ctx: &WLowContext, fn_data: &WFnData) -> Result<IBlock, Error> {
         let mut stmts = Vec::new();
 
@@ -122,7 +122,7 @@ impl WBlock<YSsa> {
     }
 }
 
-impl WStmt<YSsa> {
+impl WStmt<YIr> {
     pub(super) fn into_iir(
         self,
         ctx: &WLowContext,

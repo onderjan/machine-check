@@ -1,6 +1,7 @@
 mod item_impl;
 mod item_struct;
 
+use machine_check_common::iir::ty::ITypeId;
 use syn::{GenericArgument, ImplItem, Item, Path, Type, TypePath};
 
 use crate::{
@@ -8,7 +9,7 @@ use crate::{
     util::create_angle_bracketed_path_arguments,
     wir::{
         IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WPath,
-        WSpan, WSsaLocal, WStmt, WTypeDef, WTypeId, YIfPolarity, YSsa, YStage,
+        WSpan, WSsaLocal, WStmt, WTypeDef, YIfPolarity, YIr, YStage,
     },
 };
 
@@ -18,22 +19,22 @@ use self::{item_impl::process_item_impl, item_struct::process_item_struct};
 pub struct YAbstr;
 
 impl YStage for YAbstr {
-    type TypeId = WTypeId;
-    type Local = WSsaLocal<WTypeId>;
+    type TypeId = ITypeId;
+    type Local = WSsaLocal<ITypeId>;
     type ItemImplTrait = WAbstrItemImplTrait;
 
     type FnBody = WItemFnBody<YAbstr>;
     type Stmt = WStmt<YAbstr>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
+    type AssignRight = WExpr<ITypeId, WExprLowCall<ITypeId>>;
     type IfPolarity = YAbstrIfPolarity;
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct YAbstrIfPolarity(pub bool);
 
-impl IntoTypedSyn<WTypeId, Path> for YAbstrIfPolarity {
-    fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Path {
+impl IntoTypedSyn<ITypeId, Path> for YAbstrIfPolarity {
+    fn into_typed_syn(self, _type_fn: &impl Fn(ITypeId) -> Type) -> Path {
         if self.0 {
             syn_path::path!(::mck::forward::Test::can_be_true)
         } else {
@@ -42,7 +43,7 @@ impl IntoTypedSyn<WTypeId, Path> for YAbstrIfPolarity {
     }
 }
 
-impl YIfPolarity<WTypeId> for YAbstrIfPolarity {}
+impl YIfPolarity<ITypeId> for YAbstrIfPolarity {}
 
 #[derive(Clone, Debug, Hash)]
 pub struct WAbstrItemImplTrait {
@@ -50,8 +51,8 @@ pub struct WAbstrItemImplTrait {
     pub trait_: WItemImplTrait,
 }
 
-impl IntoTypedSyn<WTypeId, Path> for WAbstrItemImplTrait {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Path {
+impl<T> IntoTypedSyn<T, Path> for WAbstrItemImplTrait {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Path {
         let mut trait_path = self.trait_.into_typed_syn(type_fn);
         trait_path.segments.last_mut().unwrap().arguments = create_angle_bracketed_path_arguments(
             false,
@@ -97,7 +98,7 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
             // TODO: proper generics
             let generics = Vec::new();
 
-            let item_impl: WItemImpl<YSsa> = WItemImpl {
+            let item_impl: WItemImpl<YIr> = WItemImpl {
                 self_ty,
                 generics,
                 trait_: trait_.clone(),

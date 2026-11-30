@@ -2,17 +2,20 @@ use std::hash::Hash;
 use std::{collections::BTreeMap, fmt::Debug};
 
 use indexmap::IndexMap;
+use machine_check_common::iir::ty::ITypeId;
 use proc_macro2::Span;
 use quote::ToTokens;
+use syn::spanned::Spanned;
 use syn::{
     punctuated::Punctuated,
     token::{Brace, Bracket, Comma, Paren},
     Attribute, Field, FieldsNamed, Generics, Ident, ImplItem, ImplItemFn, ItemImpl, ItemStruct,
     MetaList, Path, PathSegment, Token, Type, Visibility,
 };
+use syn::{FnArg, ItemFn, Pat, Receiver, Signature, TypePath, TypeReference};
 use syn_path::path;
 
-use crate::wir::YTac;
+use crate::wir::{WFnArg, WItemFnBody, WSsaLocal, YIr, YSsa, YTac};
 use crate::{
     util::create_type_path,
     wir::{WFnSignature, WGenericPath, WPath, WSpan, WTypeId},
@@ -78,6 +81,117 @@ pub struct WItemImpl<Y: YStage> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WItemImplTrait {
     Machine(WSpan),
+}
+
+impl WItemFnBody<YSsa> {
+    fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> <YIr as YStage>::FnBody {
+        let locals = self
+            .locals
+            .into_iter()
+            .map(|local| WSsaLocal {
+                ident: local.ident,
+                original: local.original,
+                ty: remap_fn(local.ty),
+            })
+            .collect();
+        let block = self.block.remap(remap_fn);
+        let result = self.result;
+        WItemFnBody {
+            locals,
+            block,
+            result,
+        }
+    }
+}
+
+impl WItemFn<YSsa> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WItemFn<YIr> {
+        let visibility = self.visibility;
+        let signature = self.signature.remap(remap_fn);
+        let body = self.body.remap(remap_fn);
+        WItemFn {
+            visibility,
+            signature,
+            body,
+        }
+    }
+}
+
+impl WField<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WField<ITypeId> {
+        WField {
+            visibility: self.visibility,
+            ty: remap_fn(self.ty),
+        }
+    }
+}
+
+impl WItemStruct<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WItemStruct<ITypeId> {
+        let visibility = self.visibility;
+        let generics = self.generics.into_iter().map(remap_fn).collect();
+        let derives = self
+            .derives
+            .into_iter()
+            .map(|derive| derive.remap(remap_fn))
+            .collect();
+        let ident = self.ident;
+        let fields = self
+            .fields
+            .into_iter()
+            .map(|(ident, field)| (ident, field.remap(remap_fn)))
+            .collect();
+        WItemStruct {
+            visibility,
+            generics,
+            derives,
+            ident,
+            fields,
+        }
+    }
+}
+
+impl WFnSignature<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WFnSignature<ITypeId> {
+        let ident = self.ident;
+        let inputs = self
+            .inputs
+            .into_iter()
+            .map(|input| WFnArg {
+                ident: input.ident,
+                ty: remap_fn(input.ty),
+            })
+            .collect();
+        let output = remap_fn(self.output);
+        WFnSignature {
+            ident,
+            inputs,
+            output,
+        }
+    }
+}
+
+impl WTraitItemFn<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WTraitItemFn<ITypeId> {
+        WTraitItemFn {
+            signature: self.signature.remap(remap_fn),
+        }
+    }
+}
+
+impl WItemTrait<WTypeId> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WItemTrait<ITypeId> {
+        let fns = self
+            .fns
+            .into_iter()
+            .map(|func| func.remap(remap_fn))
+            .collect();
+        WItemTrait {
+            visibility: self.visibility,
+            ident: self.ident,
+            fns,
+        }
+    }
 }
 
 impl WItemFn<YTac> {
@@ -178,6 +292,82 @@ impl<T: Clone> IntoTypedSyn<T, ItemStruct> for WItemStruct<T> {
 impl<T: Clone> WItemStruct<T> {
     pub fn span(&self) -> WSpan {
         self.ident.span()
+    }
+}
+
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, ItemFn> for WItemFn<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> ItemFn {
+        let span = Span::call_site();
+
+        let body = self.body.into_typed_syn(type_fn);
+
+        ItemFn {
+            attrs: Vec::new(),
+            vis: self.visibility.into_typed_syn(type_fn),
+            sig: Signature {
+                constness: None,
+                asyncness: None,
+                unsafety: None,
+                abi: None,
+                fn_token: Token![fn](span),
+                ident: self.signature.ident.into(),
+                generics: Generics::default(),
+                paren_token: Paren::default(),
+                inputs: Punctuated::from_iter(self.signature.inputs.into_iter().map(|fn_arg| {
+                    if fn_arg.ident.name() == "self" {
+                        // instead of the actual type, which may be converted to a non-Self path,
+                        // create a dummy type for the receiver
+                        let fn_arg_ty = type_fn(fn_arg.ty);
+                        let ty_span = fn_arg_ty.span();
+                        let self_ty = Type::Path(TypePath {
+                            qself: None,
+                            path: path!(Self),
+                        });
+                        let (ty, reference) = if let Type::Reference(_) = fn_arg_ty {
+                            (
+                                Type::Reference(TypeReference {
+                                    and_token: Token![&](ty_span),
+                                    lifetime: None,
+                                    mutability: None,
+                                    elem: Box::new(self_ty),
+                                }),
+                                Some((Token![&](span), None)),
+                            )
+                        } else {
+                            (self_ty, None)
+                        };
+
+                        FnArg::Receiver(Receiver {
+                            attrs: Vec::new(),
+                            reference,
+                            mutability: None,
+                            self_token: Token![self](span),
+                            colon_token: None,
+                            ty: Box::new(ty),
+                        })
+                    } else {
+                        FnArg::Typed(syn::PatType {
+                            attrs: Vec::new(),
+                            pat: Box::new(Pat::Ident(syn::PatIdent {
+                                attrs: Vec::new(),
+                                by_ref: None,
+                                mutability: None,
+                                ident: fn_arg.ident.into(),
+                                subpat: None,
+                            })),
+                            colon_token: Token![:](span),
+                            ty: Box::new(type_fn(fn_arg.ty)),
+                        })
+                    }
+                })),
+                variadic: None,
+                output: syn::ReturnType::Type(
+                    Token![->](span),
+                    Box::new(type_fn(self.signature.output)),
+                ),
+            },
+            block: Box::new(body),
+        }
     }
 }
 

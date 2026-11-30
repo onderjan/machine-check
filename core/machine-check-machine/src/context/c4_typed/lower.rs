@@ -1,12 +1,13 @@
 use indexmap::IndexMap;
+use machine_check_common::iir::ty::ITypeId;
 
 use super::WTypedContext;
 use crate::{
     context::{WLowContext, WLoweredType},
     util::IdentCreator,
     wir::{
-        WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WItemFn, WItemFnBody, WMckNew,
-        WStmt, WStmtAssign, WTacLocal, WTypeId, YLowered, YSsa, YTac,
+        WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WItemFn, WItemFnBody,
+        WMckNew, WStmt, WStmtAssign, WTacLocal, WTypeId, YLowered, YSsa, YTac,
     },
     Errors,
 };
@@ -36,6 +37,28 @@ impl WTypedContext {
             .clone()
             .map_functions(|index, func| self.lower_function(func, panic_outputs[index]))?;
 
+        let mut type_definitions = IndexMap::new();
+        let mut fn_definitions = Vec::new();
+
+        // TODO: actual remapping
+        let remap_fn = |type_id: WTypeId| ITypeId::from_index(type_id.index());
+
+        for (type_path, type_def) in definitions.types() {
+            type_definitions.insert(type_path.clone(), type_def.clone().remap(&remap_fn));
+        }
+
+        for fn_def in definitions.functions() {
+            let Some(fn_def) = fn_def else {
+                fn_definitions.push(None);
+                continue;
+            };
+
+            let fn_def = fn_def.clone().remap(&remap_fn);
+            fn_definitions.push(Some(fn_def));
+        }
+
+        let definitions = WDefinitions::new(type_definitions, fn_definitions);
+
         let mut types = Vec::new();
         for ty in &self.types {
             let low = self.lower_type(ty.clone())?;
@@ -50,15 +73,17 @@ impl WTypedContext {
         item_fn: WItemFn<YTac>,
         panic_output_ty: WTypeId,
     ) -> Result<Option<WItemFn<YSsa>>, Errors> {
-        match self.lower_item_fn(
+        let Some(lowered) = self.lower_item_fn(
             item_fn,
             self.boolean_type_id(),
             self.panic_type_id(),
             panic_output_ty,
-        )? {
-            Some(item_fn) => Ok(Some(self.convert_item_fn(item_fn)?)),
-            None => Ok(None),
-        }
+        )?
+        else {
+            return Ok(None);
+        };
+        let converted = self.convert_item_fn(lowered)?;
+        Ok(Some(converted))
     }
 
     fn lower_item_fn(

@@ -1,3 +1,4 @@
+use machine_check_common::iir::ty::ITypeId;
 use proc_macro2::{Literal, Span};
 use quote::ToTokens;
 use std::fmt::Debug;
@@ -8,7 +9,10 @@ use syn::{
 };
 use syn_path::path;
 
-use crate::{util::create_expr_path, wir::YStage};
+use crate::{
+    util::create_expr_path,
+    wir::{WTypeId, YIr, YSsa, YStage},
+};
 
 use super::{IntoTypedSyn, WIdent};
 
@@ -77,6 +81,18 @@ impl<T> IntoTypedSyn<T, Block> for WOptSynBlock {
     }
 }
 
+impl WBlock<YSsa> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WBlock<YIr> {
+        WBlock {
+            stmts: self
+                .stmts
+                .into_iter()
+                .map(|stmt| stmt.remap(remap_fn))
+                .collect(),
+        }
+    }
+}
+
 impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for WBlock<Y> {
     fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Block {
         let mut stmts = Vec::new();
@@ -87,6 +103,33 @@ impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for WBlock<Y> {
         Block {
             brace_token: Brace::default(),
             stmts,
+        }
+    }
+}
+
+impl WStmt<YSsa> {
+    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WStmt<YIr> {
+        match self {
+            WStmt::Assign(stmt) => {
+                let right = stmt.right.remap(remap_fn);
+                WStmt::Assign(WStmtAssign {
+                    left: stmt.left,
+                    right,
+                })
+            }
+            WStmt::If(stmt) => {
+                let then_block = stmt.then_block.remap(remap_fn);
+                let else_block = stmt.else_block.remap(remap_fn);
+
+                WStmt::If(WStmtIf {
+                    condition: WIfCondition {
+                        polarity: stmt.condition.polarity,
+                        ident: stmt.condition.ident,
+                    },
+                    then_block,
+                    else_block,
+                })
+            }
         }
     }
 }

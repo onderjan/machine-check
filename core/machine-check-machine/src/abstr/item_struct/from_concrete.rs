@@ -1,3 +1,4 @@
+use machine_check_common::iir::ty::ITypeId;
 use syn::{
     punctuated::Punctuated, spanned::Spanned, Expr, ExprField, ExprStruct, FieldValue, Ident,
     ImplItemFn, Stmt, Token, Type, TypePath,
@@ -11,11 +12,11 @@ use crate::{
         create_ident, create_impl_item_fn, create_let_bare, create_type_path,
         path_starts_with_global_names, ArgType,
     },
-    wir::{WItemStruct, WTypeId},
+    wir::WItemStruct,
 };
 
 pub fn from_concrete_fn(
-    item_struct: &WItemStruct<WTypeId>,
+    item_struct: &WItemStruct<ITypeId>,
     concr_ty: Type,
     ctx: &WLowContext,
 ) -> ImplItemFn {
