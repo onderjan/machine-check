@@ -147,10 +147,15 @@ Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in this crate by you, as defined in the Apache-2.0 license, shall be 
 dual licensed as above, without any additional terms or conditions.
 
+## Generative AI Policy
+
+From version `0.8.0-alpha.1` onwards, generative AI is used in a helper read-only
+role for reviewing and workshopping. It is not used to produce any code,
+documentation, etc., in accordance with the [2.0 generative NLnet policy](https://nlnet.nl/foundation/policies/generativeAI/2.0).
+
 ## Funding
 
 This project has received funding through [NGI Zero Core](https://nlnet.nl/core), a fund established by [NLnet](https://nlnet.nl) with financial support from the European Commission's [Next Generation Internet](https://ngi.eu) program. You can learn more at the [NLnet project page](https://nlnet.nl/project/machine-check).
 
 [<img src="https://nlnet.nl/logo/banner.png" alt="NLnet foundation logo" width="20%" />](https://nlnet.nl)
 [<img src="https://nlnet.nl/image/logos/NGI0_tag.svg" alt="NGI Zero Logo" width="20%" />](https://nlnet.nl/core)
-

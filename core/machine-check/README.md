@@ -144,3 +144,9 @@ Licensed under either of Apache License, Version 2.0 or MIT license at your opti
 Unless you explicitly state otherwise, any contribution intentionally submitted 
 for inclusion in this crate by you, as defined in the Apache-2.0 license, shall be 
 dual licensed as above, without any additional terms or conditions.
+
+## Generative AI Policy
+
+From version `0.8.0-alpha.1` onwards, generative AI is used in a helper read-only
+role for reviewing and workshopping. It is not used to produce any code,
+documentation, etc., in accordance with the [2.0 generative NLnet policy](https://nlnet.nl/foundation/policies/generativeAI/2.0).
