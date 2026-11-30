@@ -82,7 +82,7 @@ impl<T> IntoTypedSyn<T, Block> for WOptSynBlock {
 }
 
 impl WBlock<YSsa> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WBlock<YIr> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WBlock<YIr> {
         WBlock {
             stmts: self
                 .stmts
@@ -108,7 +108,7 @@ impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for WBlock<Y> {
 }
 
 impl WStmt<YSsa> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WStmt<YIr> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WStmt<YIr> {
         match self {
             WStmt::Assign(stmt) => {
                 let right = stmt.right.remap(remap_fn);

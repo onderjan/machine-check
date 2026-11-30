@@ -18,7 +18,7 @@ pub struct WImplItemType<T: Clone> {
 }
 
 impl WImplItemType<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WImplItemType<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WImplItemType<ITypeId> {
         let visibility = self.visibility;
         let left_ident = self.left_ident;
         let right_path = self.right_path.remap(remap_fn);

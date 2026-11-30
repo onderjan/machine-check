@@ -326,7 +326,7 @@ impl WExprLowCall {
 impl WExpr<WTypeId, WExprLowCall<WTypeId>> {
     pub fn remap(
         self,
-        remap_fn: &impl Fn(WTypeId) -> ITypeId,
+        remap_fn: &mut impl FnMut(WTypeId) -> ITypeId,
     ) -> WExpr<ITypeId, WExprLowCall<ITypeId>> {
         match self {
             WExpr::Move(ident) => WExpr::Move(ident),
@@ -346,7 +346,7 @@ impl WExpr<WTypeId, WExprLowCall<WTypeId>> {
 }
 
 impl WExprLowCall<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WExprLowCall<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WExprLowCall<ITypeId> {
         match self {
             WExprLowCall::Call(call) => WExprLowCall::Call(call.remap(remap_fn)),
             WExprLowCall::MckUnary(call) => WExprLowCall::MckUnary(call),
@@ -362,7 +362,7 @@ impl WExprLowCall<WTypeId> {
 }
 
 impl WCall<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WCall<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WCall<ITypeId> {
         WCall {
             fn_path: self.fn_path.remap(remap_fn),
             args: self.args,

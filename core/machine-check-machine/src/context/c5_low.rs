@@ -27,16 +27,11 @@ mod property;
 #[derive(Debug, Clone)]
 pub struct WLowContext {
     definitions: WDefinitions<YIr>,
-    types: Vec<WLoweredType>,
-}
-
-#[derive(Debug, Clone)]
-pub(super) struct WLoweredType {
-    pub(super) low: IGeneralType,
+    types: Vec<IGeneralType>,
 }
 
 impl WLowContext {
-    pub(super) fn new(definitions: WDefinitions<YIr>, types: Vec<WLoweredType>) -> Self {
+    pub(super) fn new(definitions: WDefinitions<YIr>, types: Vec<IGeneralType>) -> Self {
         Self { definitions, types }
     }
 
@@ -65,7 +60,6 @@ impl WLowContext {
         self.types
             .get(id.index())
             .expect("Type id should be present")
-            .low
             .clone()
     }
 

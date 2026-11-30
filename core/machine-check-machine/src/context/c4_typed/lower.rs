@@ -1,9 +1,9 @@
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use machine_check_common::iir::ty::ITypeId;
 
 use super::WTypedContext;
 use crate::{
-    context::{WLowContext, WLoweredType},
+    context::WLowContext,
     util::IdentCreator,
     wir::{
         WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WItemFn, WItemFnBody,
@@ -37,14 +37,46 @@ impl WTypedContext {
             .clone()
             .map_functions(|index, func| self.lower_function(func, panic_outputs[index]))?;
 
+        // collect the used type ids by a dummy remapping run
+
+        let mut used_type_ids = IndexSet::new();
+
+        let mut collect_fn = |type_id: WTypeId| {
+            used_type_ids.insert(type_id);
+            ITypeId::from_index(0)
+        };
+
+        for type_def in definitions.types().values() {
+            type_def.clone().remap(&mut collect_fn);
+        }
+
+        for fn_def in definitions.functions().iter().flatten() {
+            fn_def.clone().remap(&mut collect_fn);
+        }
+
+        // lower only used type ids and make a map to them
+        let mut low_types = IndexSet::new();
+        let mut type_map = IndexMap::new();
+
+        for used_type_id in used_type_ids {
+            let low = self.lower_type(self.types[used_type_id.index()].clone())?;
+            let (low_index, _inserted) = low_types.insert_full(low);
+            type_map.insert(used_type_id, ITypeId::from_index(low_index));
+        }
+
+        // remap types in definitions
+
         let mut type_definitions = IndexMap::new();
         let mut fn_definitions = Vec::new();
 
-        // TODO: actual remapping
-        let remap_fn = |type_id: WTypeId| ITypeId::from_index(type_id.index());
+        let mut remap_fn = |type_id: WTypeId| {
+            *type_map
+                .get(&type_id)
+                .expect("Lowered type should be in map")
+        };
 
         for (type_path, type_def) in definitions.types() {
-            type_definitions.insert(type_path.clone(), type_def.clone().remap(&remap_fn));
+            type_definitions.insert(type_path.clone(), type_def.clone().remap(&mut remap_fn));
         }
 
         for fn_def in definitions.functions() {
@@ -53,19 +85,14 @@ impl WTypedContext {
                 continue;
             };
 
-            let fn_def = fn_def.clone().remap(&remap_fn);
+            let fn_def = fn_def.clone().remap(&mut remap_fn);
             fn_definitions.push(Some(fn_def));
         }
 
+        let low_types = low_types.into_iter().collect();
         let definitions = WDefinitions::new(type_definitions, fn_definitions);
 
-        let mut types = Vec::new();
-        for ty in &self.types {
-            let low = self.lower_type(ty.clone())?;
-            types.push(WLoweredType { low: low.clone() });
-        }
-
-        Ok(WLowContext::new(definitions, types))
+        Ok(WLowContext::new(definitions, low_types))
     }
 
     fn lower_function(

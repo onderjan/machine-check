@@ -58,7 +58,7 @@ pub struct WDefinitions<Y: YStage> {
 }
 
 impl WDatatypeImpl<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WDatatypeImpl<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WDatatypeImpl<ITypeId> {
         let assoc_types = self
             .assoc_types
             .into_iter()
@@ -73,7 +73,7 @@ impl WDatatypeImpl<WTypeId> {
 }
 
 impl WStructDef<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WStructDef<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WStructDef<ITypeId> {
         let item = self.item.remap(remap_fn);
         let impls = self
             .impls
@@ -86,7 +86,7 @@ impl WStructDef<WTypeId> {
 }
 
 impl WTypeDef<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WTypeDef<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WTypeDef<ITypeId> {
         match self {
             WTypeDef::Trait(def) => WTypeDef::Trait(def.remap(remap_fn)),
             WTypeDef::Struct(def) => WTypeDef::Struct(def.remap(remap_fn)),

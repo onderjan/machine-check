@@ -84,7 +84,7 @@ pub enum WItemImplTrait {
 }
 
 impl WItemFnBody<YSsa> {
-    fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> <YIr as YStage>::FnBody {
+    fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> <YIr as YStage>::FnBody {
         let locals = self
             .locals
             .into_iter()
@@ -105,7 +105,7 @@ impl WItemFnBody<YSsa> {
 }
 
 impl WItemFn<YSsa> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WItemFn<YIr> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WItemFn<YIr> {
         let visibility = self.visibility;
         let signature = self.signature.remap(remap_fn);
         let body = self.body.remap(remap_fn);
@@ -118,7 +118,7 @@ impl WItemFn<YSsa> {
 }
 
 impl WField<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WField<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WField<ITypeId> {
         WField {
             visibility: self.visibility,
             ty: remap_fn(self.ty),
@@ -127,9 +127,9 @@ impl WField<WTypeId> {
 }
 
 impl WItemStruct<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WItemStruct<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WItemStruct<ITypeId> {
         let visibility = self.visibility;
-        let generics = self.generics.into_iter().map(remap_fn).collect();
+        let generics = self.generics.into_iter().map(&mut *remap_fn).collect();
         let derives = self
             .derives
             .into_iter()
@@ -152,7 +152,7 @@ impl WItemStruct<WTypeId> {
 }
 
 impl WFnSignature<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WFnSignature<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WFnSignature<ITypeId> {
         let ident = self.ident;
         let inputs = self
             .inputs
@@ -172,7 +172,7 @@ impl WFnSignature<WTypeId> {
 }
 
 impl WTraitItemFn<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WTraitItemFn<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WTraitItemFn<ITypeId> {
         WTraitItemFn {
             signature: self.signature.remap(remap_fn),
         }
@@ -180,7 +180,7 @@ impl WTraitItemFn<WTypeId> {
 }
 
 impl WItemTrait<WTypeId> {
-    pub fn remap(self, remap_fn: &impl Fn(WTypeId) -> ITypeId) -> WItemTrait<ITypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WItemTrait<ITypeId> {
         let fns = self
             .fns
             .into_iter()

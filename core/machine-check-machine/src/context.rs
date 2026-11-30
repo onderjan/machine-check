@@ -11,8 +11,6 @@ pub use c3_inference::WInferenceContext;
 pub use c4_typed::WTypedContext;
 pub use c5_low::WLowContext;
 
-use c5_low::WLoweredType;
-
 use indexmap::IndexMap;
 use syn::Item;
 
