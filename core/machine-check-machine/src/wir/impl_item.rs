@@ -7,18 +7,18 @@ use syn::{
 };
 use syn_path::path;
 
-use crate::wir::{WBlock, WGenericPath, WItemFn, WTypeId, WVisibility};
+use crate::wir::{WBlock, WGenericPath, WItemFn, WVisibility};
 
 use super::{IntoTypedSyn, WIdent, YStage};
 
 #[derive(Clone, Hash)]
-pub struct WImplItemType {
+pub struct WImplItemType<T: Clone> {
     pub visibility: WVisibility,
     pub left_ident: WIdent,
-    pub right_path: WGenericPath,
+    pub right_path: WGenericPath<T>,
 }
 
-impl Debug for WImplItemType {
+impl<T: Clone + Debug> Debug for WImplItemType<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let WVisibility::Public(_) = self.visibility {
             write!(f, "pub ")?;
@@ -31,19 +31,19 @@ impl Debug for WImplItemType {
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-pub struct WFnSignature {
+pub struct WFnSignature<T> {
     pub ident: WIdent,
-    pub inputs: Vec<WFnArg>,
-    pub output: WTypeId,
+    pub inputs: Vec<WFnArg<T>>,
+    pub output: T,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-pub struct WFnArg {
+pub struct WFnArg<T> {
     pub ident: WIdent,
-    pub ty: WTypeId,
+    pub ty: T,
 }
 
-impl Debug for WFnSignature {
+impl<T: Debug> Debug for WFnSignature<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "fn {:?}(", self.ident)?;
         let mut first = true;
@@ -59,19 +59,19 @@ impl Debug for WFnSignature {
     }
 }
 
-impl Debug for WFnArg {
+impl<T: Debug> Debug for WFnArg<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:?}: {:?}", self.ident, self.ty)
     }
 }
 
 #[derive(Clone, Hash)]
-pub struct WTacLocal {
+pub struct WTacLocal<T> {
     pub ident: WIdent,
-    pub ty: WTypeId,
+    pub ty: T,
 }
 
-impl Debug for WTacLocal {
+impl<T: Debug> Debug for WTacLocal<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "let ")?;
         Debug::fmt(&self.ident, f)?;
@@ -81,14 +81,14 @@ impl Debug for WTacLocal {
 }
 
 #[derive(Clone, Debug, Hash)]
-pub struct WSsaLocal {
+pub struct WSsaLocal<T> {
     pub ident: WIdent,
     pub original: WIdent,
-    pub ty: WTypeId,
+    pub ty: T,
 }
 
-impl IntoTypedSyn<ImplItemType> for WImplItemType {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> ImplItemType {
+impl<T: Clone> IntoTypedSyn<T, ImplItemType> for WImplItemType<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> ImplItemType {
         let span = Span::call_site();
 
         ImplItemType {
@@ -108,8 +108,8 @@ impl IntoTypedSyn<ImplItemType> for WImplItemType {
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<ImplItemFn> for WItemFn<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> ImplItemFn {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, ImplItemFn> for WItemFn<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> ImplItemFn {
         let item_fn: ItemFn = self.into_typed_syn(type_fn);
 
         ImplItemFn {
@@ -132,8 +132,8 @@ pub struct WItemFnBody<Y: YStage> {
     pub result: WIdent,
 }
 
-impl<Y: YStage> IntoTypedSyn<Block> for WItemFnBody<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for WItemFnBody<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Block {
         let mut block = self.block.into_typed_syn(type_fn);
 
         let standard_stmts: Vec<Stmt> = block.stmts.drain(..).collect();
@@ -151,8 +151,8 @@ impl<Y: YStage> IntoTypedSyn<Block> for WItemFnBody<Y> {
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<Block> for Option<WItemFnBody<Y>> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for Option<WItemFnBody<Y>> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Block {
         match self {
             Some(body) => body.into_typed_syn(type_fn),
             None => Block {
@@ -163,8 +163,8 @@ impl<Y: YStage> IntoTypedSyn<Block> for Option<WItemFnBody<Y>> {
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<ItemFn> for WItemFn<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> ItemFn {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, ItemFn> for WItemFn<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> ItemFn {
         let span = Span::call_site();
 
         let body = self.body.into_typed_syn(type_fn);
@@ -185,7 +185,7 @@ impl<Y: YStage> IntoTypedSyn<ItemFn> for WItemFn<Y> {
                     if fn_arg.ident.name() == "self" {
                         // instead of the actual type, which may be converted to a non-Self path,
                         // create a dummy type for the receiver
-                        let fn_arg_ty = fn_arg.ty.into_typed_syn(type_fn);
+                        let fn_arg_ty = type_fn(fn_arg.ty);
                         let ty_span = fn_arg_ty.span();
                         let self_ty = Type::Path(TypePath {
                             qself: None,
@@ -224,14 +224,14 @@ impl<Y: YStage> IntoTypedSyn<ItemFn> for WItemFn<Y> {
                                 subpat: None,
                             })),
                             colon_token: Token![:](span),
-                            ty: Box::new(fn_arg.ty.into_typed_syn(type_fn)),
+                            ty: Box::new(type_fn(fn_arg.ty)),
                         })
                     }
                 })),
                 variadic: None,
                 output: syn::ReturnType::Type(
                     Token![->](span),
-                    Box::new(self.signature.output.into_typed_syn(type_fn)),
+                    Box::new(type_fn(self.signature.output)),
                 ),
             },
             block: Box::new(body),
@@ -239,23 +239,23 @@ impl<Y: YStage> IntoTypedSyn<ItemFn> for WItemFn<Y> {
     }
 }
 
-impl IntoTypedSyn<Local> for WTacLocal {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Local {
+impl<T> IntoTypedSyn<T, Local> for WTacLocal<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Local {
         ident_type_local(self.ident, Some(self.ty), false, type_fn)
     }
 }
 
-impl IntoTypedSyn<Local> for WSsaLocal {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Local {
+impl<T> IntoTypedSyn<T, Local> for WSsaLocal<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Local {
         ident_type_local(self.ident, Some(self.ty), false, type_fn)
     }
 }
 
-pub fn ident_type_local(
+pub fn ident_type_local<T>(
     ident: WIdent,
-    ty: Option<WTypeId>,
+    ty: Option<T>,
     mutable: bool,
-    type_fn: &impl Fn(WTypeId) -> Type,
+    type_fn: &impl Fn(T) -> Type,
 ) -> Local {
     let span = ident.span().first();
 
@@ -276,7 +276,7 @@ pub fn ident_type_local(
             attrs: Vec::new(),
             pat: Box::new(pat),
             colon_token: Token![:](span),
-            ty: Box::new(ty.into_typed_syn(type_fn)),
+            ty: Box::new(type_fn(ty)),
         });
     }
 
@@ -289,8 +289,8 @@ pub fn ident_type_local(
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<Block> for WOptItemFnBody<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for WOptItemFnBody<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Block {
         match self.0 {
             Some(body) => body.into_typed_syn(type_fn),
             None => Block {

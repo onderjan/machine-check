@@ -12,10 +12,10 @@ use crate::{
         create_expr_reference, create_ident, create_impl_item_fn, create_let, create_let_bare,
         create_type_path, create_type_reference, ArgType,
     },
-    wir::{IntoTypedSyn, WItemStruct},
+    wir::{WItemStruct, WTypeId},
 };
 
-pub fn from_runtime_fn(item_struct: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
+pub fn from_runtime_fn(item_struct: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ImplItemFn {
     let span = item_struct.span().first();
     let runtime_ident = Ident::new("__mck_runtime", span);
     let runtime_ty =
@@ -54,11 +54,7 @@ pub fn from_runtime_fn(item_struct: &WItemStruct, ctx: &WLowContext) -> ImplItem
         let our_field_temp_ident = create_ident(&format!("__mck_into_abstr_{}", index));
         local_stmts.push(create_let_bare(
             our_field_temp_ident.clone(),
-            Some(
-                field
-                    .ty
-                    .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
-            ),
+            Some(ctx.id_syn_type(field.ty, "abstr")),
         ));
         assign_stmts.push(create_assign(
             our_field_temp_ident.clone(),
@@ -96,7 +92,7 @@ pub fn from_runtime_fn(item_struct: &WItemStruct, ctx: &WLowContext) -> ImplItem
     )
 }
 
-pub fn to_runtime_fn(item_struct: &WItemStruct) -> ImplItemFn {
+pub fn to_runtime_fn(item_struct: &WItemStruct<WTypeId>) -> ImplItemFn {
     let span = item_struct.span().first();
 
     let self_ident = Ident::new("self", span);

@@ -8,13 +8,16 @@ use syn::Lit;
 use crate::{
     wir::{
         WCall, WCallArg, WExpr, WExprHighCall, WExprLowCall, WIdent, WMckBinary, WMckExt, WMckNew,
-        WMckUnary, WStdBinary, WStdUnary, WType,
+        WMckUnary, WStdBinary, WStdUnary, WType, WTypeId,
     },
     Error, ErrorType,
 };
 
 impl super::FnLowerer<'_> {
-    pub fn lower_call(&self, call: WExprHighCall) -> Result<WExpr<WExprLowCall>, Error> {
+    pub fn lower_call(
+        &self,
+        call: WExprHighCall<WTypeId>,
+    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
         Ok(WExpr::Call(match call {
             WExprHighCall::Call(call) => return self.lower_normal_call(call),
             WExprHighCall::StdUnary(call) => WExprLowCall::MckUnary(self.lower_unary(call)),
@@ -22,7 +25,10 @@ impl super::FnLowerer<'_> {
         }))
     }
 
-    fn lower_normal_call(&self, call: WCall) -> Result<WExpr<WExprLowCall>, Error> {
+    fn lower_normal_call(
+        &self,
+        call: WCall<WTypeId>,
+    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
         if (call
             .fn_path
             .matches_absolute(&["machine_check", "Bitvector", "new"])

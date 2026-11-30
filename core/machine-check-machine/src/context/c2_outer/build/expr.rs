@@ -14,7 +14,7 @@ use crate::{
         WArrayBaseExpr, WBlock, WCall, WCallArg, WExpr, WExprField, WExprHighCall, WExprLit,
         WExprReference, WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent,
         WMacroableStmt, WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType,
-        YTac,
+        WTypeId, YTac,
     },
     Error, ErrorType,
 };
@@ -24,7 +24,7 @@ impl FunctionFolder<'_> {
         &mut self,
         expr: Expr,
         stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<WIndexedExpr<WExprHighCall>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
         RightExprFolder {
             fn_folder: self,
             stmts,
@@ -53,7 +53,10 @@ struct RightExprFolder<'a, 'b, 'c> {
 }
 
 impl RightExprFolder<'_, '_, '_> {
-    pub fn build_right_expr(&mut self, expr: Expr) -> Result<WIndexedExpr<WExprHighCall>, Error> {
+    pub fn build_right_expr(
+        &mut self,
+        expr: Expr,
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
         Ok(match expr {
             Expr::Call(expr_call) => {
                 WIndexedExpr::NonIndexed(WExpr::Call(self.build_right_expr_call(expr_call)?))
@@ -101,7 +104,10 @@ impl RightExprFolder<'_, '_, '_> {
         })
     }
 
-    fn build_right_expr_call(&mut self, expr_call: ExprCall) -> Result<WExprHighCall, Error> {
+    fn build_right_expr_call(
+        &mut self,
+        expr_call: ExprCall,
+    ) -> Result<WExprHighCall<WTypeId>, Error> {
         let Expr::Path(expr_path) = &*expr_call.func else {
             return Err(Error::unsupported_syn_construct(
                 "Non-path function operand",
@@ -178,7 +184,7 @@ impl RightExprFolder<'_, '_, '_> {
         op: IrStdUnaryOp,
         fn_path: &Path,
         args: Punctuated<Expr, Comma>,
-    ) -> Result<WExprHighCall, Error> {
+    ) -> Result<WExprHighCall<WTypeId>, Error> {
         Self::assure_nongeneric_fn_path(fn_path)?;
         let operand = self.parse_single_ident_arg(args)?;
         Ok(WExprHighCall::StdUnary(WStdUnary { op, operand }))
@@ -189,7 +195,7 @@ impl RightExprFolder<'_, '_, '_> {
         op: IrStdBinaryOp,
         fn_path: &Path,
         args: Punctuated<Expr, Comma>,
-    ) -> Result<WExprHighCall, Error> {
+    ) -> Result<WExprHighCall<WTypeId>, Error> {
         Self::assure_nongeneric_fn_path(fn_path)?;
         let (a, b) = self.parse_two_ident_args(args)?;
         Ok(WExprHighCall::StdBinary(WStdBinary { op, a, b }))
@@ -239,7 +245,10 @@ impl RightExprFolder<'_, '_, '_> {
         Ok(WExprField { base, member })
     }
 
-    fn build_right_expr_struct(&mut self, expr_struct: ExprStruct) -> Result<WExprStruct, Error> {
+    fn build_right_expr_struct(
+        &mut self,
+        expr_struct: ExprStruct,
+    ) -> Result<WExprStruct<WTypeId>, Error> {
         if expr_struct.qself.is_some() {
             return Err(Error::unsupported_construct(
                 "Quantified self",
@@ -299,7 +308,7 @@ impl RightExprFolder<'_, '_, '_> {
     fn build_right_expr_index(
         &mut self,
         expr_index: ExprIndex,
-    ) -> Result<WIndexedExpr<WExprHighCall>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
         let array_base = match *expr_index.expr {
             Expr::Path(expr_path) => {
                 WArrayBaseExpr::Ident(self.fn_folder.build_expr_as_ident(Expr::Path(expr_path))?)
@@ -402,7 +411,10 @@ impl RightExprFolder<'_, '_, '_> {
         Ok(tmp_ident)
     }
 
-    fn build_unary(&mut self, expr_unary: ExprUnary) -> Result<WIndexedExpr<WExprHighCall>, Error> {
+    fn build_unary(
+        &mut self,
+        expr_unary: ExprUnary,
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
         let path = match expr_unary.op {
             syn::UnOp::Deref(_) => {
                 return Err(Error::unsupported_syn_construct(
@@ -431,7 +443,7 @@ impl RightExprFolder<'_, '_, '_> {
     fn build_binary(
         &mut self,
         expr_binary: ExprBinary,
-    ) -> Result<WIndexedExpr<WExprHighCall>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
         let call_func = match expr_binary.op {
             syn::BinOp::Add(_) => path!(::std::ops::Add::add),
             syn::BinOp::Sub(_) => path!(::std::ops::Sub::sub),
@@ -495,7 +507,7 @@ impl RightExprFolder<'_, '_, '_> {
         is_and: bool,
         left: Expr,
         right: Expr,
-    ) -> Result<WIndexedExpr<WExprHighCall>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
         let left = self.force_ident(left)?;
         let right = self.force_ident(right)?;
 

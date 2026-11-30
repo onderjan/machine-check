@@ -35,7 +35,7 @@ impl WOuterContext {
     pub fn add_fn(&mut self, item_fn: WItemFn<YBuild>) -> WFnId {
         let fn_name = item_fn.signature.ident.clone();
         self.definitions
-            .add_fn(fn_name.into_path().without_generics(), item_fn)
+            .add_fn(fn_name.into_stripped_path(), item_fn)
     }
 
     fn new_partial_type_id(&mut self, ty: WInferenceType) -> WTypeId {

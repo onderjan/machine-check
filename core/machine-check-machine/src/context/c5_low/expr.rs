@@ -5,7 +5,7 @@ use crate::{
     },
     wir::{
         WDatatypeId, WExpr, WExprField, WExprLowCall, WExprReference, WExprStruct, WIdent, WMckNew,
-        WSpan, WTypeDef,
+        WSpan, WTypeDef, WTypeId,
     },
     Error,
 };
@@ -20,7 +20,7 @@ use machine_check_common::iir::{
     variable::IVarId,
 };
 
-impl WExpr<WExprLowCall> {
+impl WExpr<WTypeId, WExprLowCall<WTypeId>> {
     pub(super) fn into_iir(
         self,
         ctx: &WLowContext,
@@ -168,7 +168,7 @@ impl WExprField {
     }
 }
 
-impl WExprStruct {
+impl WExprStruct<WTypeId> {
     pub(super) fn into_iir(
         self,
         ctx: &WLowContext,

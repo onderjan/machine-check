@@ -8,12 +8,9 @@ use syn::{
 };
 use syn_path::path;
 
-use crate::{
-    util::create_expr_path,
-    wir::{WTypeId, YStage},
-};
+use crate::{util::create_expr_path, wir::YStage};
 
-use super::{IntoTypedSyn, WIdent, YIfPolarity};
+use super::{IntoTypedSyn, WIdent};
 
 #[derive(Clone, Hash)]
 pub struct WOptSynBlock(pub Option<Block>);
@@ -50,7 +47,7 @@ pub struct WStmtIf<Y: YStage> {
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub struct WIfCondition<P: YIfPolarity> {
+pub struct WIfCondition<P> {
     pub polarity: P,
     pub ident: WIdent,
 }
@@ -68,8 +65,8 @@ pub enum WPanicMacroKind {
     Todo,
 }
 
-impl IntoTypedSyn<Block> for WOptSynBlock {
-    fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+impl<T> IntoTypedSyn<T, Block> for WOptSynBlock {
+    fn into_typed_syn(self, _type_fn: &impl Fn(T) -> Type) -> Block {
         match self.0 {
             Some(block) => block,
             None => Block {
@@ -80,8 +77,8 @@ impl IntoTypedSyn<Block> for WOptSynBlock {
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<Block> for WBlock<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Block {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, Block> for WBlock<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Block {
         let mut stmts = Vec::new();
         for stmt in self.stmts {
             stmts.push(stmt.into_typed_syn(type_fn));
@@ -94,8 +91,8 @@ impl<Y: YStage> IntoTypedSyn<Block> for WBlock<Y> {
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<Stmt> for WStmt<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Stmt {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, Stmt> for WStmt<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Stmt {
         let span = Span::call_site();
         match self {
             WStmt::Assign(stmt) => {
@@ -147,8 +144,8 @@ impl<Y: YStage> IntoTypedSyn<Stmt> for WStmt<Y> {
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<Stmt> for WMacroableStmt<Y> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Stmt {
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, Stmt> for WMacroableStmt<Y> {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Stmt {
         let panic_macro = match self {
             WMacroableStmt::Assign(stmt) => return WStmt::Assign(stmt).into_typed_syn(type_fn),
             WMacroableStmt::If(stmt) => return WStmt::If(stmt).into_typed_syn(type_fn),

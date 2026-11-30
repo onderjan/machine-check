@@ -7,16 +7,16 @@ use syn::{
     Lit, Token, Type, TypePath,
 };
 
-use crate::{util::create_expr_ident, wir::WTypeId};
+use crate::util::create_expr_ident;
 
 use super::{IntoTypedSyn, WIdent};
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub enum WExpr<CF: IntoTypedSyn<Expr>> {
+pub enum WExpr<T, CF: IntoTypedSyn<T, Expr>> {
     Move(WIdent),
     Call(CF),
     Field(WExprField),
-    Struct(WExprStruct),
+    Struct(WExprStruct<T>),
     Reference(WExprReference),
     Lit(WExprLit),
 }
@@ -34,8 +34,8 @@ pub struct WExprField {
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub struct WExprStruct {
-    pub ty: WTypeId,
+pub struct WExprStruct<T> {
+    pub ty: T,
     pub fields: Vec<(WIdent, WIdent)>,
 }
 
@@ -46,9 +46,9 @@ pub enum WExprReference {
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub enum WIndexedExpr<CF: IntoTypedSyn<Expr>> {
+pub enum WIndexedExpr<T, CF: IntoTypedSyn<T, Expr>> {
     Indexed(WArrayBaseExpr, WIdent),
-    NonIndexed(WExpr<CF>),
+    NonIndexed(WExpr<T, CF>),
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -63,8 +63,8 @@ pub enum WIndexedIdent {
     NonIndexed(WIdent),
 }
 
-impl<CF: IntoTypedSyn<Expr>> IntoTypedSyn<Expr> for WExpr<CF> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+impl<T, CF: IntoTypedSyn<T, Expr>> IntoTypedSyn<T, Expr> for WExpr<T, CF> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         let span = Span::call_site();
         match self {
             WExpr::Move(ident) => create_expr_ident(ident.into()),
@@ -153,8 +153,8 @@ fn into_member(member_ident: WIdent) -> syn::Member {
     })
 }
 
-impl<CF: IntoTypedSyn<Expr>> IntoTypedSyn<Expr> for WIndexedExpr<CF> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+impl<T, CF: IntoTypedSyn<T, Expr>> IntoTypedSyn<T, Expr> for WIndexedExpr<T, CF> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         match self {
             WIndexedExpr::Indexed(array, index) => {
                 let array = match array {
@@ -173,8 +173,8 @@ impl<CF: IntoTypedSyn<Expr>> IntoTypedSyn<Expr> for WIndexedExpr<CF> {
         }
     }
 }
-impl IntoTypedSyn<Expr> for WIndexedIdent {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+impl<T> IntoTypedSyn<T, Expr> for WIndexedIdent {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         match self {
             WIndexedIdent::Indexed(array, index) => {
                 indexed_ident(array.into_typed_syn(type_fn), index.into_typed_syn(type_fn))
@@ -193,7 +193,7 @@ fn indexed_ident(array: Expr, index: Expr) -> Expr {
     })
 }
 
-impl<CF: IntoTypedSyn<Expr> + Debug> Debug for WExpr<CF> {
+impl<T: Debug, CF: IntoTypedSyn<T, Expr> + Debug> Debug for WExpr<T, CF> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Move(ident) => ident.fmt(f),

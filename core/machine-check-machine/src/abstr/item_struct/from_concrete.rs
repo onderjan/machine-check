@@ -11,11 +11,11 @@ use crate::{
         create_ident, create_impl_item_fn, create_let_bare, create_type_path,
         path_starts_with_global_names, ArgType,
     },
-    wir::{IntoTypedSyn, WItemStruct},
+    wir::{WItemStruct, WTypeId},
 };
 
 pub fn from_concrete_fn(
-    item_struct: &WItemStruct,
+    item_struct: &WItemStruct<WTypeId>,
     concr_ty: Type,
     ctx: &WLowContext,
 ) -> ImplItemFn {
@@ -38,9 +38,7 @@ pub fn from_concrete_fn(
         let Type::Path(TypePath {
             path: mut concr_field_path,
             ..
-        }) = field
-            .ty
-            .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr"))
+        }) = ctx.id_syn_type(field.ty, "abstr")
         else {
             panic!("Field type should be a path");
         };
@@ -72,11 +70,7 @@ pub fn from_concrete_fn(
         let abstr_field_temp_ident = create_ident(&format!("__mck_into_abstr_{}", index));
         local_stmts.push(create_let_bare(
             abstr_field_temp_ident.clone(),
-            Some(
-                field
-                    .ty
-                    .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
-            ),
+            Some(ctx.id_syn_type(field.ty, "abstr")),
         ));
         assign_stmts.push(create_assign(
             abstr_field_temp_ident.clone(),

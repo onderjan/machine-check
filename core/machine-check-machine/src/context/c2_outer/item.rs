@@ -13,13 +13,13 @@ use crate::{
     util::{create_path_from_ident, create_type_path, path_matches_global_names},
     wir::{
         WField, WIdent, WImplItemType, WInferenceType, WItemImpl, WItemImplTrait, WItemStruct,
-        WItemTrait, WPath, WSpan, WType, WVisibility, YBuild,
+        WItemTrait, WPath, WSpan, WType, WTypeId, WVisibility, YBuild,
     },
     Error, ErrorType, Errors,
 };
 
 impl WOuterContext {
-    pub fn fold_item_trait(&mut self, item: ItemTrait) -> Result<WItemTrait, Errors> {
+    pub fn fold_item_trait(&mut self, item: ItemTrait) -> Result<WItemTrait<WTypeId>, Errors> {
         // TODO: reject unsupported
 
         let mut fns = Vec::new();
@@ -52,7 +52,10 @@ impl WOuterContext {
         })
     }
 
-    pub fn fold_item_struct(&mut self, mut item: ItemStruct) -> Result<WItemStruct, Errors> {
+    pub fn fold_item_struct(
+        &mut self,
+        mut item: ItemStruct,
+    ) -> Result<WItemStruct<WTypeId>, Errors> {
         let item_span = WSpan::from_syn(&item);
 
         let mut generics = Vec::new();
@@ -369,7 +372,10 @@ impl WOuterContext {
         })
     }
 
-    pub fn fold_impl_item_type(&mut self, impl_item: ImplItemType) -> Result<WImplItemType, Error> {
+    pub fn fold_impl_item_type(
+        &mut self,
+        impl_item: ImplItemType,
+    ) -> Result<WImplItemType<WTypeId>, Error> {
         let visibility = Self::fold_visibility(impl_item.vis)?;
 
         if impl_item.generics != Generics::default() {

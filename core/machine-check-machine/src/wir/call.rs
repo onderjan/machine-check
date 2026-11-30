@@ -4,7 +4,7 @@ use syn::{punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprLit, ExprPat
 
 use crate::{
     util::{create_expr_ident, create_expr_path, path_matches_global_names},
-    wir::{WGenericPathSegment, WGenericPath, WSpan, WTypeId},
+    wir::{WGenericPath, WGenericPathSegment, WSpan},
 };
 
 use super::{IntoTypedSyn, WIdent};
@@ -14,8 +14,8 @@ mod low;
 pub use low::*;
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub struct WCall {
-    pub fn_path: WGenericPath,
+pub struct WCall<T: Clone> {
+    pub fn_path: WGenericPath<T>,
     pub args: Vec<WCallArg>,
 }
 
@@ -26,8 +26,8 @@ pub enum WCallArg {
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub enum WExprHighCall {
-    Call(WCall),
+pub enum WExprHighCall<T: Clone> {
+    Call(WCall<T>),
     StdUnary(WStdUnary),
     StdBinary(WStdBinary),
 }
@@ -58,8 +58,8 @@ pub struct WMckBinary {
     pub b: WIdent,
 }
 
-impl IntoTypedSyn<Expr> for WCall {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+impl<T: Clone> IntoTypedSyn<T, Expr> for WCall<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         let path = self.fn_path.into_typed_syn(&type_fn);
 
         let mut args = Punctuated::from_iter(self.args.into_iter().map(|arg| match arg {
@@ -92,12 +92,12 @@ impl IntoTypedSyn<Expr> for WCall {
     }
 }
 
-fn construct_call_fn_path(fn_operand: String) -> WGenericPath {
+fn construct_call_fn_path<T: Clone>(fn_operand: String) -> WGenericPath<T> {
     let span = WSpan::call_site();
     let without_leading = fn_operand
         .strip_prefix("::")
         .expect("Special function operand should have a leading prefix");
-    let segments: Vec<WGenericPathSegment> = without_leading
+    let segments: Vec<WGenericPathSegment<T>> = without_leading
         .split("::")
         .map(|segment| WGenericPathSegment {
             ident: WIdent::new(String::from(segment), span),
@@ -110,8 +110,8 @@ fn construct_call_fn_path(fn_operand: String) -> WGenericPath {
     }
 }
 
-impl IntoTypedSyn<Expr> for WExprHighCall {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+impl<T: Clone> IntoTypedSyn<T, Expr> for WExprHighCall<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         let (fn_operand, args) = match self {
             WExprHighCall::Call(call) => return call.into_typed_syn(type_fn),
             WExprHighCall::StdUnary(call) => {

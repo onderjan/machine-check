@@ -9,10 +9,10 @@ use crate::{
         create_item_impl, create_let_bare, create_path_from_ident, create_self, create_self_arg,
         create_type_path, ArgType,
     },
-    wir::{IntoTypedSyn, WItemStruct},
+    wir::{WItemStruct, WTypeId},
 };
 
-pub fn phi_impl(item_struct: &WItemStruct, ctx: &WLowContext) -> ItemImpl {
+pub fn phi_impl(item_struct: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ItemImpl {
     let phi_fn = phi_fn(item_struct, ctx);
 
     create_item_impl(
@@ -22,7 +22,7 @@ pub fn phi_impl(item_struct: &WItemStruct, ctx: &WLowContext) -> ItemImpl {
     )
 }
 
-fn phi_fn(s: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
+fn phi_fn(s: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ImplItemFn {
     // phi each field together
     let self_arg = create_self_arg(ArgType::Normal);
     let other_ident = create_ident("other");
@@ -40,11 +40,7 @@ fn phi_fn(s: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
         let self_field_temp_ident = create_ident(&format!("__mck_phi_self_{}", index));
         local_stmts.push(create_let_bare(
             self_field_temp_ident.clone(),
-            Some(
-                field
-                    .ty
-                    .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
-            ),
+            Some(ctx.id_syn_type(field.ty, "abstr")),
         ));
         assign_stmts.push(create_assign(
             self_field_temp_ident.clone(),
@@ -56,11 +52,7 @@ fn phi_fn(s: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
         let other_field_temp_ident = create_ident(&format!("__mck_phi_other_{}", index));
         local_stmts.push(create_let_bare(
             other_field_temp_ident.clone(),
-            Some(
-                field
-                    .ty
-                    .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
-            ),
+            Some(ctx.id_syn_type(field.ty, "abstr")),
         ));
         assign_stmts.push(create_assign(
             other_field_temp_ident.clone(),
@@ -80,11 +72,7 @@ fn phi_fn(s: &WItemStruct, ctx: &WLowContext) -> ImplItemFn {
         let phi_result_ident = create_ident(&format!("__mck_phi_result_{}", index));
         local_stmts.push(create_let_bare(
             phi_result_ident.clone(),
-            Some(
-                field
-                    .ty
-                    .into_typed_syn(&|type_id| ctx.id_syn_type(type_id, "abstr")),
-            ),
+            Some(ctx.id_syn_type(field.ty, "abstr")),
         ));
         assign_stmts.push(create_assign(
             phi_result_ident.clone(),

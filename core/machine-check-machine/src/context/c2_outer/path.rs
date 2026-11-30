@@ -149,7 +149,7 @@ impl WOuterContext {
         &mut self,
         path: Path,
         path_context: &WPathContext,
-    ) -> Result<WGenericPath, Error> {
+    ) -> Result<WGenericPath<WTypeId>, Error> {
         let leading_colon = path.leading_colon.map(|c| WSpan::from_syn(&c));
         let mut segments = Vec::new();
         for segment in path.segments.into_iter() {
@@ -189,7 +189,7 @@ impl WOuterContext {
         &mut self,
         generics: AngleBracketedGenericArguments,
         path_context: &WPathContext,
-    ) -> Result<WPathGenerics, Error> {
+    ) -> Result<WPathGenerics<WTypeId>, Error> {
         let turbofish = generics
             .colon2_token
             .map(|turbofish| WSpan::from_syn(&turbofish));

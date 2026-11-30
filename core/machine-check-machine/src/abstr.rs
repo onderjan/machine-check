@@ -18,20 +18,21 @@ use self::{item_impl::process_item_impl, item_struct::process_item_struct};
 pub struct YAbstr;
 
 impl YStage for YAbstr {
-    type Local = WSsaLocal;
+    type TypeId = WTypeId;
+    type Local = WSsaLocal<WTypeId>;
     type ItemImplTrait = WAbstrItemImplTrait;
 
     type FnBody = WItemFnBody<YAbstr>;
     type Stmt = WStmt<YAbstr>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<WExprLowCall>;
+    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
     type IfPolarity = YAbstrIfPolarity;
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct YAbstrIfPolarity(pub bool);
 
-impl IntoTypedSyn<Path> for YAbstrIfPolarity {
+impl IntoTypedSyn<WTypeId, Path> for YAbstrIfPolarity {
     fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Path {
         if self.0 {
             syn_path::path!(::mck::forward::Test::can_be_true)
@@ -41,7 +42,7 @@ impl IntoTypedSyn<Path> for YAbstrIfPolarity {
     }
 }
 
-impl YIfPolarity for YAbstrIfPolarity {}
+impl YIfPolarity<WTypeId> for YAbstrIfPolarity {}
 
 #[derive(Clone, Debug, Hash)]
 pub struct WAbstrItemImplTrait {
@@ -49,7 +50,7 @@ pub struct WAbstrItemImplTrait {
     pub trait_: WItemImplTrait,
 }
 
-impl IntoTypedSyn<Path> for WAbstrItemImplTrait {
+impl IntoTypedSyn<WTypeId, Path> for WAbstrItemImplTrait {
     fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Path {
         let mut trait_path = self.trait_.into_typed_syn(type_fn);
         trait_path.segments.last_mut().unwrap().arguments = create_angle_bracketed_path_arguments(

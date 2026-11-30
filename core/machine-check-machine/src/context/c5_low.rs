@@ -44,7 +44,7 @@ impl WLowContext {
         &self.definitions
     }
 
-    pub fn id_type_def(&self, id: WTypeId) -> &WTypeDef {
+    pub fn id_type_def(&self, id: WTypeId) -> &WTypeDef<WTypeId> {
         let ty = self.id_type(id);
         assert!(matches!(ty.reference, IrReference::None));
         let IElementaryType::Struct(struct_id) = ty.inner else {

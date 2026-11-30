@@ -59,7 +59,7 @@ struct FunctionScope {
 
 struct FunctionFolder<'a> {
     ctx: &'a mut WOuterContext,
-    self_ty: Option<(&'a Type, &'a WGenericPath)>,
+    self_ty: Option<(&'a Type, &'a WGenericPath<WTypeId>)>,
     ident_creator: IdentCreator<()>,
     local_types: IndexMap<WIdent, WTypeId>,
     scopes: Vec<FunctionScope>,

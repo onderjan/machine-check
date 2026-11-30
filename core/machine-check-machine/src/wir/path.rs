@@ -6,24 +6,24 @@ use syn::{
     PathSegment, Token, Type,
 };
 
-use crate::wir::{ident::WIdent, WSpan, WTypeId};
+use crate::wir::{ident::WIdent, WSpan};
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WPathGenerics {
+pub struct WPathGenerics<T: Clone> {
     pub turbofish: Option<WSpan>,
-    pub arguments: Vec<WTypeId>,
+    pub arguments: Vec<T>,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WGenericPathSegment {
+pub struct WGenericPathSegment<T: Clone> {
     pub ident: WIdent,
-    pub generics: Option<WPathGenerics>,
+    pub generics: Option<WPathGenerics<T>>,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WGenericPath {
+pub struct WGenericPath<T: Clone> {
     pub leading_colon: Option<WSpan>,
-    pub segments: Vec<WGenericPathSegment>,
+    pub segments: Vec<WGenericPathSegment<T>>,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub struct WPath {
     pub segments: Vec<WIdent>,
 }
 
-impl Debug for WGenericPathSegment {
+impl<T: Clone + Debug> Debug for WGenericPathSegment<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         Debug::fmt(&self.ident, f)?;
         if let Some(generics) = &self.generics {
@@ -56,7 +56,7 @@ impl Debug for WGenericPathSegment {
     }
 }
 
-impl WGenericPath {
+impl<T: Clone> WGenericPath<T> {
     pub fn from_ident(ident: WIdent) -> Self {
         WGenericPath {
             leading_colon: None,
@@ -67,7 +67,7 @@ impl WGenericPath {
         }
     }
 
-    pub fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Path {
+    pub fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Path {
         let leading_span = if let Some(leading_colon) = self.leading_colon {
             leading_colon.first()
         } else {
@@ -112,7 +112,7 @@ impl WGenericPath {
         }
     }
 
-    pub fn resolve_self(self, self_path: &WGenericPath) -> Self {
+    pub fn resolve_self(self, self_path: &WGenericPath<T>) -> Self {
         if self.leading_colon.is_some() {
             return self;
         }
@@ -203,7 +203,7 @@ impl WGenericPath {
     }
 }
 
-impl Debug for WGenericPath {
+impl<T: Clone + Debug> Debug for WGenericPath<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut skip_leading = self.leading_colon.is_none();
         for segment in &self.segments {

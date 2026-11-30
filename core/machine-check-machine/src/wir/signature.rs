@@ -4,7 +4,7 @@ use syn::{ImplItem, Item, ItemImpl, Token, Type, TypePath};
 
 use crate::wir::{
     IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WItemTrait, WPath,
-    WTypeId, YStage,
+    YStage,
 };
 
 #[derive(Debug, Clone, Copy, Hash)]
@@ -23,27 +23,36 @@ impl WDatatypeId {
 #[derive(Debug, Clone, Copy, Hash)]
 pub struct WFnId(usize);
 
-#[derive(Debug, Clone, Default)]
-pub struct WDatatypeImpl {
-    pub assoc_types: IndexMap<WIdent, WImplItemType>,
+#[derive(Debug, Clone)]
+pub struct WDatatypeImpl<T: Clone> {
+    pub assoc_types: IndexMap<WIdent, WImplItemType<T>>,
     pub functions: IndexMap<WIdent, WFnId>,
 }
 
-#[derive(Debug, Clone)]
-pub struct WStructDef {
-    pub item: WItemStruct,
-    pub impls: IndexMap<Option<WItemImplTrait>, WDatatypeImpl>,
+impl<T: Clone> Default for WDatatypeImpl<T> {
+    fn default() -> Self {
+        Self {
+            assoc_types: Default::default(),
+            functions: Default::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
-pub enum WTypeDef {
-    Trait(WItemTrait),
-    Struct(WStructDef),
+pub struct WStructDef<T: Clone> {
+    pub item: WItemStruct<T>,
+    pub impls: IndexMap<Option<WItemImplTrait>, WDatatypeImpl<T>>,
+}
+
+#[derive(Debug, Clone)]
+pub enum WTypeDef<T: Clone> {
+    Trait(WItemTrait<T>),
+    Struct(WStructDef<T>),
 }
 
 #[derive(Debug, Clone)]
 pub struct WDefinitions<Y: YStage> {
-    types: IndexMap<WPath, WTypeDef>,
+    types: IndexMap<WPath, WTypeDef<Y::TypeId>>,
     functions: Vec<Option<WItemFn<Y>>>,
 }
 
@@ -63,11 +72,11 @@ impl<Y: YStage> WDefinitions<Y> {
         &self.functions
     }
 
-    pub fn types(&self) -> &IndexMap<WPath, WTypeDef> {
+    pub fn types(&self) -> &IndexMap<WPath, WTypeDef<Y::TypeId>> {
         &self.types
     }
 
-    pub fn map_functions<Z: YStage, E>(
+    pub fn map_functions<Z: YStage<TypeId = Y::TypeId>, E>(
         self,
         mut map_fn: impl FnMut(usize, WItemFn<Y>) -> Result<Option<WItemFn<Z>>, E>,
     ) -> Result<WDefinitions<Z>, E> {
@@ -87,11 +96,11 @@ impl<Y: YStage> WDefinitions<Y> {
         })
     }
 
-    pub fn add_trait(&mut self, path: WPath, item: WItemTrait) {
+    pub fn add_trait(&mut self, path: WPath, item: WItemTrait<Y::TypeId>) {
         self.types.insert(path, WTypeDef::Trait(item));
     }
 
-    pub fn add_struct(&mut self, path: WPath, def: WItemStruct) {
+    pub fn add_struct(&mut self, path: WPath, def: WItemStruct<Y::TypeId>) {
         self.types.insert(
             path,
             WTypeDef::Struct(WStructDef {
@@ -130,7 +139,7 @@ impl<Y: YStage> WDefinitions<Y> {
         datatype_id: WDatatypeId,
         trait_: Option<WItemImplTrait>,
         assoc_name: WIdent,
-        def: WImplItemType,
+        def: WImplItemType<Y::TypeId>,
     ) {
         let WTypeDef::Struct(datatype) = &mut self.types[datatype_id.0] else {
             panic!("Cannot add assoc type to trait");
@@ -140,7 +149,7 @@ impl<Y: YStage> WDefinitions<Y> {
         datatype_impl.assoc_types.insert(assoc_name, def);
     }
 
-    pub fn type_def(&self, path: &WPath) -> Option<&WTypeDef> {
+    pub fn type_def(&self, path: &WPath) -> Option<&WTypeDef<Y::TypeId>> {
         self.types.get(path)
     }
 
@@ -161,7 +170,7 @@ impl<Y: YStage> WDefinitions<Y> {
         Some(self.function_by_id(*fn_id))
     }
 
-    pub fn type_by_id(&self, id: WDatatypeId) -> Option<(&WPath, &WTypeDef)> {
+    pub fn type_by_id(&self, id: WDatatypeId) -> Option<(&WPath, &WTypeDef<Y::TypeId>)> {
         self.types.get_index(id.0)
     }
 
@@ -169,7 +178,7 @@ impl<Y: YStage> WDefinitions<Y> {
         self.types.get_index_of(path).map(WDatatypeId)
     }
 
-    pub fn into_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Vec<Item> {
+    pub fn into_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> Vec<Item> {
         let mut items = Vec::new();
         for (_datatype_path, datatype) in self.types {
             let WTypeDef::Struct(struct_type) = datatype else {

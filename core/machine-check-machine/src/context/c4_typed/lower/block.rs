@@ -4,8 +4,8 @@ use crate::{
     context::c4_typed::lower::create_panic_call,
     wir::{
         WBlock, WExpr, WExprHighCall, WExprLowCall, WIfCondition, WIndexedExpr, WIndexedIdent,
-        WMacroableStmt, WMckBinary, WNoIfPolarity, WSpan, WStmt, WStmtAssign, WStmtIf, YLowered,
-        YTac,
+        WMacroableStmt, WMckBinary, WNoIfPolarity, WSpan, WStmt, WStmtAssign, WStmtIf, WTypeId,
+        YLowered, YTac,
     },
     Errors,
 };
@@ -64,7 +64,10 @@ impl super::FnLowerer<'_> {
         Ok(WBlock { stmts })
     }
 
-    fn lower_expr(&self, expr: WExpr<WExprHighCall>) -> Result<WExpr<WExprLowCall>, Errors> {
+    fn lower_expr(
+        &self,
+        expr: WExpr<WTypeId, WExprHighCall<WTypeId>>,
+    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Errors> {
         match expr {
             WExpr::Move(ident) => Ok(WExpr::Move(ident)),
             WExpr::Call(expr_call) => Ok(self.lower_call(expr_call)?),
@@ -77,7 +80,7 @@ impl super::FnLowerer<'_> {
 
     fn replace_panic_if_zero(
         &mut self,
-        panic_expr: WExpr<WExprLowCall>,
+        panic_expr: WExpr<WTypeId, WExprLowCall<WTypeId>>,
         span: WSpan,
     ) -> Vec<WStmt<YLowered>> {
         // assign to the panic variable if it is currently zero

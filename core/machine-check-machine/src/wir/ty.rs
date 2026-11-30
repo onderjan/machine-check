@@ -1,9 +1,6 @@
 use std::fmt::{Debug, Write};
-use syn::Type;
 
 use crate::wir::{WIdent, WPath, WSpan};
-
-use super::IntoTypedSyn;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WTypeId(usize);
@@ -118,12 +115,6 @@ impl WInferenceType {
             WInferenceType::Generic(span) => *span,
             WInferenceType::ConstU32(span) => *span,
         }
-    }
-}
-
-impl IntoTypedSyn<Type> for WTypeId {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Type {
-        type_fn(self)
     }
 }
 

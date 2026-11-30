@@ -9,29 +9,31 @@ use crate::wir::{
 };
 
 pub trait YStage: Clone + PartialEq + Eq + Debug {
-    type Local: IntoTypedSyn<Local> + Clone + Debug + Hash;
-    type ItemImplTrait: IntoTypedSyn<Path> + Clone + Debug + Hash;
+    type TypeId: Clone + Copy + Debug + Hash;
+    type Local: IntoTypedSyn<Self::TypeId, Local> + Clone + Debug + Hash;
+    type ItemImplTrait: IntoTypedSyn<Self::TypeId, Path> + Clone + Debug + Hash;
 
-    type FnBody: IntoTypedSyn<Block> + Clone + Debug + Hash;
-    type Stmt: IntoTypedSyn<Stmt> + Clone + Debug + Hash + PartialEq + Eq;
-    type AssignLeft: IntoTypedSyn<Expr> + Clone + Debug + Hash + PartialEq + Eq;
-    type AssignRight: IntoTypedSyn<Expr> + Clone + Debug + Hash + PartialEq + Eq;
-    type IfPolarity: YIfPolarity + PartialEq + Eq;
+    type FnBody: IntoTypedSyn<Self::TypeId, Block> + Clone + Debug + Hash;
+    type Stmt: IntoTypedSyn<Self::TypeId, Stmt> + Clone + Debug + Hash + PartialEq + Eq;
+    type AssignLeft: IntoTypedSyn<Self::TypeId, Expr> + Clone + Debug + Hash + PartialEq + Eq;
+    type AssignRight: IntoTypedSyn<Self::TypeId, Expr> + Clone + Debug + Hash + PartialEq + Eq;
+    type IfPolarity: YIfPolarity<Self::TypeId> + PartialEq + Eq;
 }
 
-pub trait YIfPolarity: IntoTypedSyn<Path> + Clone + Debug + Hash {}
+pub trait YIfPolarity<T>: IntoTypedSyn<T, Path> + Clone + Debug + Hash {}
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct YBuild;
 
 impl YStage for YBuild {
-    type Local = WTacLocal;
+    type TypeId = WTypeId;
+    type Local = WTacLocal<WTypeId>;
     type ItemImplTrait = WItemImplTrait;
 
     type FnBody = WOptSynBlock;
     type Stmt = WMacroableStmt<YTac>;
     type AssignLeft = WIndexedIdent;
-    type AssignRight = WIndexedExpr<WExprHighCall>;
+    type AssignRight = WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>;
     type IfPolarity = WNoIfPolarity;
 }
 
@@ -39,13 +41,14 @@ impl YStage for YBuild {
 pub struct YTac;
 
 impl YStage for YTac {
-    type Local = WTacLocal;
+    type TypeId = WTypeId;
+    type Local = WTacLocal<WTypeId>;
     type ItemImplTrait = WItemImplTrait;
 
     type FnBody = WOptItemFnBody<YTac>;
     type Stmt = WMacroableStmt<YTac>;
     type AssignLeft = WIndexedIdent;
-    type AssignRight = WIndexedExpr<WExprHighCall>;
+    type AssignRight = WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>;
     type IfPolarity = WNoIfPolarity;
 }
 
@@ -53,13 +56,14 @@ impl YStage for YTac {
 pub struct YLowered;
 
 impl YStage for YLowered {
-    type Local = WTacLocal;
+    type TypeId = WTypeId;
+    type Local = WTacLocal<WTypeId>;
     type ItemImplTrait = WItemImplTrait;
 
     type FnBody = WItemFnBody<YLowered>;
     type Stmt = WStmt<YLowered>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<WExprLowCall>;
+    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
     type IfPolarity = WNoIfPolarity;
 }
 
@@ -67,23 +71,41 @@ impl YStage for YLowered {
 pub struct YSsa;
 
 impl YStage for YSsa {
-    type Local = WSsaLocal;
+    type TypeId = WTypeId;
+    type Local = WSsaLocal<WTypeId>;
     type ItemImplTrait = WItemImplTrait;
 
     type FnBody = WItemFnBody<YSsa>;
     type Stmt = WStmt<YSsa>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<WExprLowCall>;
+    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
     type IfPolarity = WNoIfPolarity;
 }
+
+/*
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub struct YIr;
+
+impl YStage for YIr {
+    type TypeId = WTypeId;
+    type Local = WSsaLocal<WTypeId>;
+    type ItemImplTrait = WItemImplTrait;
+
+    type FnBody = WItemFnBody<YIr>;
+    type Stmt = WStmt<YIr>;
+    type AssignLeft = WIdent;
+    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
+    type IfPolarity = WNoIfPolarity;
+}
+*/
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WNoIfPolarity;
 
-impl IntoTypedSyn<Path> for WNoIfPolarity {
-    fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Path {
+impl<T> IntoTypedSyn<T, Path> for WNoIfPolarity {
+    fn into_typed_syn(self, _type_fn: &impl Fn(T) -> Type) -> Path {
         syn_path::path!(::mck::forward::Test::into_bool)
     }
 }
 
-impl YIfPolarity for WNoIfPolarity {}
+impl<T> YIfPolarity<T> for WNoIfPolarity {}

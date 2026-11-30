@@ -142,7 +142,7 @@ impl super::WInferenceContext {
         fn_index: usize,
         variables: &BTreeMap<WIdent, WTypeId>,
         left_ty: WTypeId,
-        call: &WExprHighCall,
+        call: &WExprHighCall<WTypeId>,
     ) -> Result<bool, Error> {
         match call {
             WExprHighCall::Call(call) => {
@@ -196,7 +196,7 @@ impl super::WInferenceContext {
         fn_index: usize,
         variables: &BTreeMap<WIdent, WTypeId>,
         left_ty: WTypeId,
-        call: &WCall,
+        call: &WCall<WTypeId>,
     ) -> Result<bool, Error> {
         if call.fn_path.leading_colon.is_some() && call.fn_path.segments.len() == 3 {
             let segments = &call.fn_path.segments;

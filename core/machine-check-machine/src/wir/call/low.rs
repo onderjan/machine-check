@@ -8,16 +8,13 @@ use syn::{
     Type,
 };
 
-use crate::{
-    util::create_expr_ident,
-    wir::{IntoTypedSyn, WTypeId},
-};
+use crate::{util::create_expr_ident, wir::IntoTypedSyn};
 
 use super::{WCall, WIdent, WMckBinary, WMckUnary};
 
 #[derive(Clone, Hash, Debug, PartialEq, Eq)]
-pub enum WExprLowCall {
-    Call(WCall),
+pub enum WExprLowCall<T: Clone> {
+    Call(WCall<T>),
     MckUnary(WMckUnary),
     MckBinary(WMckBinary),
     MckExt(WMckExt),
@@ -116,8 +113,8 @@ pub const PHI: &str = "::mck::forward::PhiArg::phi";
 pub const PHI_TAKEN: &str = "::mck::forward::PhiArg::Taken";
 pub const PHI_NOT_TAKEN: &str = "::mck::forward::PhiArg::NotTaken";
 
-impl IntoTypedSyn<Expr> for WExprLowCall {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+impl<T: Clone> IntoTypedSyn<T, Expr> for WExprLowCall<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         let span = Span::call_site();
 
         let (func_path, func_args) = match self {

@@ -3,7 +3,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 use syn::{punctuated::Punctuated, Expr, ExprPath, Ident, Path, PathArguments, PathSegment, Type};
 
-use crate::wir::{IntoTypedSyn, WGenericPath, WSpan, WPath, WTypeId};
+use crate::wir::{IntoTypedSyn, WGenericPath, WPath, WSpan};
 
 #[derive(Clone)]
 pub struct WIdent {
@@ -39,7 +39,7 @@ impl WIdent {
         }
     }
 
-    pub fn into_path(self) -> WGenericPath {
+    pub fn into_path<T: Clone>(self) -> WGenericPath<T> {
         WGenericPath::from_ident(self)
     }
 
@@ -113,8 +113,8 @@ impl From<WIdent> for Ident {
     }
 }
 
-impl IntoTypedSyn<Expr> for WIdent {
-    fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Expr {
+impl<T> IntoTypedSyn<T, Expr> for WIdent {
+    fn into_typed_syn(self, _type_fn: &impl Fn(T) -> Type) -> Expr {
         Expr::Path(ExprPath {
             attrs: Vec::new(),
             qself: None,

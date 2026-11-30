@@ -10,7 +10,7 @@ use crate::{
         create_path_from_ident, create_path_segment, create_path_with_last_generic_type,
         create_self, create_self_arg, create_type_path, ArgType,
     },
-    wir::{WIdent, WItemStruct},
+    wir::{WIdent, WItemStruct, WTypeId},
 };
 
 use self::from_concrete::from_concrete_fn;
@@ -21,9 +21,9 @@ mod phi;
 mod runtime;
 
 pub fn process_item_struct(
-    mut item_struct: WItemStruct,
+    mut item_struct: WItemStruct<WTypeId>,
     ctx: &WLowContext,
-) -> (WItemStruct, Vec<ItemImpl>) {
+) -> (WItemStruct<WTypeId>, Vec<ItemImpl>) {
     let mut has_derived_eq = false;
     let mut has_derived_partial_eq = false;
     // look for derives of PartialEq and Eq
@@ -68,7 +68,7 @@ pub fn process_item_struct(
     }
 }
 
-fn create_abstr(item_struct: &WItemStruct, ctx: &WLowContext) -> ItemImpl {
+fn create_abstr(item_struct: &WItemStruct<WTypeId>, ctx: &WLowContext) -> ItemImpl {
     let span = item_struct.ident.span();
 
     let mut concr_segments = Punctuated::new();
@@ -103,7 +103,7 @@ fn create_abstr(item_struct: &WItemStruct, ctx: &WLowContext) -> ItemImpl {
     }
 }
 
-pub fn meta_eq_impl(item_struct: &WItemStruct) -> ItemImpl {
+pub fn meta_eq_impl(item_struct: &WItemStruct<WTypeId>) -> ItemImpl {
     let span = item_struct.ident.span();
 
     // two underscores to avoid unused variable warning if there are no fields

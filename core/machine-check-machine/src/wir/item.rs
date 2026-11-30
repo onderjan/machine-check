@@ -21,31 +21,31 @@ use crate::{
 use super::{IntoTypedSyn, WIdent, WImplItemType, YStage};
 
 #[derive(Clone, Debug, Hash)]
-pub struct WTraitItemFn {
-    pub signature: WFnSignature,
+pub struct WTraitItemFn<T> {
+    pub signature: WFnSignature<T>,
 }
 
 #[derive(Clone, Hash)]
 pub struct WItemFn<Y: YStage> {
     pub visibility: WVisibility,
-    pub signature: WFnSignature,
+    pub signature: WFnSignature<Y::TypeId>,
     pub body: Y::FnBody,
 }
 
 #[derive(Clone, Debug)]
-pub struct WItemStruct {
+pub struct WItemStruct<T: Clone> {
     pub visibility: WVisibility,
-    pub generics: Vec<WTypeId>,
-    pub derives: Vec<WGenericPath>,
+    pub generics: Vec<T>,
+    pub derives: Vec<WGenericPath<T>>,
     pub ident: WIdent,
-    pub fields: IndexMap<WIdent, WField>,
+    pub fields: IndexMap<WIdent, WField<T>>,
 }
 
 #[derive(Clone, Debug, Hash)]
-pub struct WItemTrait {
+pub struct WItemTrait<T> {
     pub visibility: WVisibility,
     pub ident: WIdent,
-    pub fns: Vec<WTraitItemFn>,
+    pub fns: Vec<WTraitItemFn<T>>,
 }
 
 #[derive(Clone, Debug)]
@@ -61,18 +61,18 @@ impl Hash for WVisibility {
 }
 
 #[derive(Clone, Debug, Hash)]
-pub struct WField {
+pub struct WField<T> {
     pub visibility: WVisibility,
-    pub ty: WTypeId,
+    pub ty: T,
 }
 
 #[derive(Clone, Debug, Hash)]
 pub struct WItemImpl<Y: YStage> {
     pub self_ty: WPath,
-    pub generics: Vec<WTypeId>,
+    pub generics: Vec<Y::TypeId>,
     pub trait_: Option<Y::ItemImplTrait>,
     pub impl_item_fns: Vec<WItemFn<Y>>,
-    pub impl_item_types: Vec<WImplItemType>,
+    pub impl_item_types: Vec<WImplItemType<Y::TypeId>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,8 +105,8 @@ impl Hash for WItemImplTrait {
     }
 }
 
-impl IntoTypedSyn<Path> for WItemImplTrait {
-    fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Path {
+impl<T> IntoTypedSyn<T, Path> for WItemImplTrait {
+    fn into_typed_syn(self, _type_fn: &impl Fn(T) -> Type) -> Path {
         match self {
             WItemImplTrait::Machine(_span) => {
                 path!(::mck::forward::Machine)
@@ -115,8 +115,8 @@ impl IntoTypedSyn<Path> for WItemImplTrait {
     }
 }
 
-impl IntoTypedSyn<ItemStruct> for WItemStruct {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> ItemStruct {
+impl<T: Clone> IntoTypedSyn<T, ItemStruct> for WItemStruct<T> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> ItemStruct {
         let span = Span::call_site();
 
         let named = Punctuated::from_iter(self.fields.into_iter().map(|(name, field)| Field {
@@ -125,7 +125,7 @@ impl IntoTypedSyn<ItemStruct> for WItemStruct {
             mutability: syn::FieldMutability::None,
             ident: Some(name.into()),
             colon_token: Some(Token![:](span)),
-            ty: field.ty.into_typed_syn(type_fn),
+            ty: type_fn(field.ty),
         }));
 
         let fields = FieldsNamed {
@@ -175,17 +175,17 @@ impl IntoTypedSyn<ItemStruct> for WItemStruct {
     }
 }
 
-impl WItemStruct {
+impl<T: Clone> WItemStruct<T> {
     pub fn span(&self) -> WSpan {
         self.ident.span()
     }
 }
 
-impl<Y: YStage> IntoTypedSyn<ItemImpl> for WItemImpl<Y>
+impl<Y: YStage> IntoTypedSyn<Y::TypeId, ItemImpl> for WItemImpl<Y>
 where
-    WItemFn<Y>: IntoTypedSyn<ImplItemFn>,
+    WItemFn<Y>: IntoTypedSyn<Y::TypeId, ImplItemFn>,
 {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> ItemImpl {
+    fn into_typed_syn(self, type_fn: &impl Fn(Y::TypeId) -> Type) -> ItemImpl {
         let span = Span::call_site();
 
         let items = self
@@ -219,15 +219,15 @@ where
 
 impl<Y: YStage> WItemImpl<Y>
 where
-    WItemFn<Y>: IntoTypedSyn<ImplItemFn>,
+    WItemFn<Y>: IntoTypedSyn<Y::TypeId, ImplItemFn>,
 {
     pub fn span(&self) -> WSpan {
         WSpan::call_site()
     }
 }
 
-impl IntoTypedSyn<Visibility> for WVisibility {
-    fn into_typed_syn(self, _type_fn: &impl Fn(WTypeId) -> Type) -> Visibility {
+impl<T> IntoTypedSyn<T, Visibility> for WVisibility {
+    fn into_typed_syn(self, _type_fn: &impl Fn(T) -> Type) -> Visibility {
         match self {
             WVisibility::Public(span) => Visibility::Public(Token![pub](span.first())),
             WVisibility::Inherited => Visibility::Inherited,

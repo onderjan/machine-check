@@ -28,6 +28,6 @@ pub use stage::*;
 
 use syn::Type;
 
-pub trait IntoTypedSyn<T> {
-    fn into_typed_syn(self, type_fn: &impl Fn(WTypeId) -> Type) -> T;
+pub trait IntoTypedSyn<T, S> {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> S;
 }

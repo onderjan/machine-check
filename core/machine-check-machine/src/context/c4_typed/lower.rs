@@ -182,7 +182,7 @@ struct FnLowerer<'a> {
     boolean_ty: WTypeId,
 }
 
-fn create_panic_call(val: u64) -> WExpr<WExprLowCall> {
+fn create_panic_call(val: u64) -> WExpr<WTypeId, WExprLowCall<WTypeId>> {
     WExpr::Call(WExprLowCall::MckNew(WMckNew::Bitvector(
         ConcreteBitvector::new(val, RBound::new(32)),
     )))

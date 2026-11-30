@@ -13,7 +13,10 @@ use crate::{
 };
 
 impl WOuterContext {
-    pub fn fold_trait_fn(&mut self, trait_fn: TraitItemFn) -> Result<WTraitItemFn, Errors> {
+    pub fn fold_trait_fn(
+        &mut self,
+        trait_fn: TraitItemFn,
+    ) -> Result<WTraitItemFn<WTypeId>, Errors> {
         let ty = self.new_generic_id(WSpan::from_syn(&trait_fn));
         let signature = self.fold_signature(Some(ty), trait_fn.sig)?;
 
@@ -78,7 +81,7 @@ impl WOuterContext {
         &mut self,
         self_ty: Option<WTypeId>,
         signature: Signature,
-    ) -> Result<WFnSignature, Errors> {
+    ) -> Result<WFnSignature<WTypeId>, Errors> {
         if signature.constness.is_some() {
             return Err(Errors::single(Error::unsupported_syn_construct(
                 "Constness",
@@ -144,7 +147,11 @@ impl WOuterContext {
         })
     }
 
-    fn fold_fn_arg(&mut self, self_ty: Option<WTypeId>, fn_arg: FnArg) -> Result<WFnArg, Error> {
+    fn fold_fn_arg(
+        &mut self,
+        self_ty: Option<WTypeId>,
+        fn_arg: FnArg,
+    ) -> Result<WFnArg<WTypeId>, Error> {
         let fn_arg = match &fn_arg {
             syn::FnArg::Receiver(receiver) => {
                 let Some(self_ty) = self_ty else {
