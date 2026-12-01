@@ -3,7 +3,7 @@ use union_find::{UnionBySize, UnionFind};
 
 use crate::{
     context::{c3_inference::WConstraint, WInferenceContext, WTypedContext},
-    wir::{WInferenceType, WType, WTypePath, WTypePathSegment},
+    wir::{WInferenceType, WType, WTypeId, WTypePath, WTypePathSegment},
     Error, ErrorType,
 };
 
@@ -69,36 +69,53 @@ impl WInferenceContext {
     }
 
     fn unify_fn(&mut self, fn_index: usize) -> Result<(), Error> {
-        let constraints = &mut self.fn_constraints[fn_index].eq;
+        let eq_constraints = &mut self.fn_constraints[fn_index].eq;
 
-        while self.types.len() >= constraints.size() {
-            constraints.insert(UnionBySize::default());
+        while self.types.len() >= eq_constraints.size() {
+            eq_constraints.insert(UnionBySize::default());
         }
 
         let mut united = IndexMap::new();
+        let mut eq_pairs = Vec::new();
 
-        for i in 0..self.types.len() {
-            let current = self.types[i].clone();
-            let root = constraints.find(i);
+        loop {
+            // join equal types, remember the result at root index
+            for i in 0..self.types.len() {
+                let current = self.types[i].clone();
+                let root = eq_constraints.find(i);
 
-            let next = if let Some(previous) = united.get(&root) {
-                join_type(&current, previous)?
-            } else {
-                current
-            };
+                let next = if let Some(previous) = united.get(&root) {
+                    join_types(&current, previous, &mut eq_pairs)?
+                } else {
+                    current
+                };
 
-            united.insert(root, next);
+                united.insert(root, next);
+            }
+
+            // write the join result to types
+            for i in 0..self.types.len() {
+                let root = eq_constraints.find(i);
+                let resolved = united
+                    .get(&root)
+                    .expect("Equality class root should have type");
+                self.types[i] = resolved.clone();
+            }
+
+            united.clear();
+
+            // convert the new equality pairs to equality constraints
+            let mut dirty = false;
+            for (lhs, rhs) in eq_pairs.drain(..) {
+                if eq_constraints.union(lhs.index(), rhs.index()) {
+                    dirty = true;
+                }
+            }
+            if !dirty {
+                // no new equality constraints, we are done
+                return Ok(());
+            }
         }
-
-        for i in 0..self.types.len() {
-            let root = constraints.find(i);
-            let resolved = united
-                .get(&root)
-                .expect("Equality class root should have type");
-            self.types[i] = resolved.clone();
-        }
-
-        Ok(())
     }
 
     fn into_total(self) -> Result<WTypedContext, Error> {
@@ -124,56 +141,23 @@ impl WInferenceContext {
     }
 }
 
-fn join_type(lhs: &WInferenceType, rhs: &WInferenceType) -> Result<WInferenceType, Error> {
+fn join_types(
+    lhs: &WInferenceType,
+    rhs: &WInferenceType,
+    unify: &mut Vec<(WTypeId, WTypeId)>,
+) -> Result<WInferenceType, Error> {
     let span = lhs.span();
+
     match (lhs, rhs) {
         (WInferenceType::Infer(_), ty) | (ty, WInferenceType::Infer(_)) => Ok(ty.clone()),
         (WInferenceType::Inferred(lhs), WInferenceType::Inferred(rhs)) => {
             let result = match (lhs, rhs) {
                 (WType::Path(lhs), WType::Path(rhs)) => {
-                    let span = lhs.clone().without_generics().span();
-                    if lhs.leading_colon.is_some() != rhs.leading_colon.is_some()
-                        || lhs.segments.len() != rhs.segments.len()
-                    {
-                        return Err(Error::new(ErrorType::InferenceFailure, span));
-                    }
-
-                    let mut segments = Vec::new();
-
-                    for (lhs, rhs) in lhs.segments.iter().zip(rhs.segments.iter()) {
-                        if lhs.ident != rhs.ident {
-                            return Err(Error::new(ErrorType::InferenceFailure, span));
-                        }
-
-                        let generics = match (&lhs.generics, &rhs.generics) {
-                            (None, None) => None,
-                            (Some(generics), None) | (None, Some(generics)) => {
-                                Some(generics.clone())
-                            }
-                            (Some(lhs), Some(rhs)) => {
-                                if lhs.len() != rhs.len() {
-                                    return Err(Error::new(ErrorType::InferenceFailure, span));
-                                }
-                                // do not go into the types
-                                Some(lhs.clone())
-                            }
-                        };
-
-                        segments.push(WTypePathSegment {
-                            ident: lhs.ident.clone(),
-                            generics,
-                        });
-                    }
-
-                    WType::Path(WTypePath {
-                        leading_colon: lhs.leading_colon,
-                        segments,
-                    })
+                    WType::Path(join_type_paths(lhs, rhs, unify)?)
                 }
-                (WType::Reference(lhs, _), WType::Reference(_rhs, _)) => {
-                    /*let lhs = self.types[lhs.index()].clone();
-                    let rhs = self.types[rhs.index()].clone();
-                    let joined = self.join_type(&lhs, &rhs);*/
+                (WType::Reference(lhs, _), WType::Reference(rhs, _)) => {
+                    // the referenced types should be unified
+                    unify.push((*lhs, *rhs));
                     WType::Reference(*lhs, span)
                 }
                 (WType::Number(lhs, span), WType::Number(rhs, _)) => {
@@ -190,4 +174,52 @@ fn join_type(lhs: &WInferenceType, rhs: &WInferenceType) -> Result<WInferenceTyp
             Ok(WInferenceType::Inferred(result))
         }
     }
+}
+
+fn join_type_paths(
+    lhs: &WTypePath,
+    rhs: &WTypePath,
+    unify: &mut Vec<(WTypeId, WTypeId)>,
+) -> Result<WTypePath, Error> {
+    // the paths must be the same, join the generic types
+
+    let span = lhs.clone().without_generics().span();
+    if lhs.leading_colon.is_some() != rhs.leading_colon.is_some()
+        || lhs.segments.len() != rhs.segments.len()
+    {
+        return Err(Error::new(ErrorType::InferenceFailure, span));
+    }
+
+    let mut segments = Vec::new();
+
+    for (lhs, rhs) in lhs.segments.iter().zip(rhs.segments.iter()) {
+        if lhs.ident != rhs.ident {
+            return Err(Error::new(ErrorType::InferenceFailure, span));
+        }
+
+        let generics = match (&lhs.generics, &rhs.generics) {
+            (None, None) => None,
+            (Some(generics), None) | (None, Some(generics)) => Some(generics.clone()),
+            (Some(lhs), Some(rhs)) => {
+                if lhs.len() != rhs.len() {
+                    return Err(Error::new(ErrorType::InferenceFailure, span));
+                }
+                // join types
+                for (lhs_ty, rhs_ty) in lhs.iter().copied().zip(rhs.iter().copied()) {
+                    unify.push((lhs_ty, rhs_ty));
+                }
+                Some(lhs.clone())
+            }
+        };
+
+        segments.push(WTypePathSegment {
+            ident: lhs.ident.clone(),
+            generics,
+        });
+    }
+
+    Ok(WTypePath {
+        leading_colon: lhs.leading_colon,
+        segments,
+    })
 }
