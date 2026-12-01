@@ -5,7 +5,7 @@ use machine_check_common::{
 
 use crate::{
     wir::{
-        WCall, WExpr, WExprHighCall, WExprLowCall, WMckBinary, WMckExt, WMckNew, WMckUnary,
+        WCall, WExpr, WExprHighCall, WExprLowCall, WIdent, WMckBinary, WMckExt, WMckNew, WMckUnary,
         WStdBinary, WStdUnary, WType, WTypeId,
     },
     Error, ErrorType,
@@ -14,10 +14,11 @@ use crate::{
 impl super::FnLowerer<'_> {
     pub fn lower_call(
         &self,
+        left: &WIdent,
         call: WExprHighCall<WTypeId>,
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
         Ok(WExpr::Call(match call {
-            WExprHighCall::Call(call) => return self.lower_normal_call(call),
+            WExprHighCall::Call(call) => return self.lower_normal_call(left, call),
             WExprHighCall::StdUnary(call) => WExprLowCall::MckUnary(self.lower_unary(call)),
             WExprHighCall::StdBinary(call) => WExprLowCall::MckBinary(self.lower_binary(call)?),
         }))
@@ -25,8 +26,11 @@ impl super::FnLowerer<'_> {
 
     fn lower_normal_call(
         &self,
+        left: &WIdent,
         call: WCall<WTypeId>,
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+        let left_ty = self.local_type(left);
+
         let is_bitvector_new =
             call.fn_path
                 .matches_absolute(&["machine_check", "Bitvector", "new"]);
@@ -38,18 +42,14 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["machine_check", "Signed", "new"]);
 
         if (is_bitvector_new || is_unsigned_new || is_signed_new) && call.args.len() == 1 {
-            if let Some(generics) = &call.fn_path.segments[1].generics {
-                if generics.len() == 1 {
-                    if let WType::Number(width, _span) = self.ctx.wir_type(generics[0]) {
-                        // just make into an extension of what will be in the integer argument
-                        return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
-                            signed: is_signed_new,
-                            width,
-                            from: call.args[0].clone(),
-                        })));
-                    }
-                }
-            }
+            let widths = self.extract_widths(&left_ty);
+            assert_eq!(widths.len(), 1);
+            // just make into an extension of what will be in the integer argument
+            return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
+                signed: is_signed_new,
+                width: widths[0],
+                from: call.args[0].clone(),
+            })));
         }
 
         if call
@@ -57,40 +57,17 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["machine_check", "BitvectorArray", "new_filled"])
             && call.args.len() == 1
         {
-            if let Some(generics) = &call.fn_path.segments[1].generics {
-                if generics.len() == 2 {
-                    let index_width_ty = &generics[0];
-                    let element_width_ty = &generics[1];
+            let widths = self.extract_widths(&left_ty);
+            assert_eq!(widths.len(), 2);
 
-                    let WType::Number(index_width, _) = self
-                        .ctx
-                        .types
-                        .get(index_width_ty.index())
-                        .cloned()
-                        .expect("Index width type should be present")
-                    else {
-                        panic!("new_filled index width should be a number");
-                    };
-                    let WType::Number(element_width, _) = self
-                        .ctx
-                        .types
-                        .get(element_width_ty.index())
-                        .cloned()
-                        .expect("Element width type should be present")
-                    else {
-                        panic!("new_filled element width should be a number");
-                    };
-
-                    let array = IrTypeArray {
-                        index_width,
-                        element_width,
-                    };
-                    return Ok(WExpr::Call(WExprLowCall::MckNew(WMckNew::BitvectorArray(
-                        array,
-                        call.args[0].clone(),
-                    ))));
-                }
-            }
+            let array = IrTypeArray {
+                index_width: widths[0],
+                element_width: widths[1],
+            };
+            return Ok(WExpr::Call(WExprLowCall::MckNew(WMckNew::BitvectorArray(
+                array,
+                call.args[0].clone(),
+            ))));
         }
 
         if call
@@ -108,43 +85,27 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["machine_check", "Ext", "ext"])
             && call.args.len() == 1
         {
-            let inner = &call.args[0];
-            let inner_ty = self
-                .local_types
-                .get(inner)
-                .expect("Ext arg should have local type");
-            let inner_ty = self.ctx.wir_type(*inner_ty);
-            let mut signed = None;
-            match inner_ty {
-                WType::Path(path) => {
-                    if path.matches_absolute(&["machine_check", "Unsigned"]) {
-                        signed = Some(false);
-                    } else if path.matches_absolute(&["machine_check", "Signed"]) {
-                        signed = Some(true);
-                    }
-                }
-                _ => todo!("Non-path ext type"),
-            }
-            let Some(signed) = signed else {
-                panic!("Signedness not estabilished for extension");
+            let arg = &call.args[0];
+            // signedness is determined by the argument
+            let signedness = self
+                .signedness(arg)
+                .expect("Ext argument should have signedness established");
+
+            let signed = match signedness {
+                Signedness::None => panic!("Ext argument should be signed or unsigned"),
+                Signedness::Unsigned => false,
+                Signedness::Signed => true,
             };
 
-            if let Some(generics) = &call.fn_path.segments[1].generics {
-                if generics.len() == 1 {
-                    let arg = generics[0];
-                    if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
-                        return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
-                            signed,
-                            width,
-                            from: inner.clone(),
-                        })));
-                    }
-                }
-            }
+            // the extension width is the result (left type) width
+            let widths = self.extract_widths(&left_ty);
+            assert_eq!(widths.len(), 1);
 
-            // TODO: check types
-            // just make into move
-            return Ok(WExpr::Move(inner.clone()));
+            return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
+                signed,
+                width: widths[0],
+                from: arg.clone(),
+            })));
         }
 
         if call
@@ -287,5 +248,26 @@ impl super::FnLowerer<'_> {
             a: left_arg,
             b: right_arg,
         })
+    }
+
+    fn extract_widths(&self, left_ty: &WType) -> Vec<u32> {
+        let WType::Path(left_ty) = left_ty else {
+            panic!("Type should be a path");
+        };
+        let Some(generics) = left_ty
+            .segments
+            .last()
+            .and_then(|last| last.generics.as_ref())
+        else {
+            panic!("Type should have last segment generics");
+        };
+        let mut widths = Vec::new();
+        for arg in generics {
+            let WType::Number(width, _) = self.ctx.wir_type(*arg) else {
+                panic!("Generic argument should contain width as a number");
+            };
+            widths.push(width);
+        }
+        widths
     }
 }

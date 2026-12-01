@@ -72,7 +72,7 @@ impl super::FnLowerer<'_> {
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Errors> {
         match expr {
             WExpr::Move(ident) => Ok(WExpr::Move(ident)),
-            WExpr::Call(expr_call) => Ok(self.lower_call(expr_call)?),
+            WExpr::Call(expr_call) => Ok(self.lower_call(left, expr_call)?),
             WExpr::Field(expr_field) => Ok(WExpr::Field(expr_field)),
             WExpr::Struct(expr_struct) => Ok(WExpr::Struct(expr_struct)),
             WExpr::Reference(expr_reference) => Ok(WExpr::Reference(expr_reference)),

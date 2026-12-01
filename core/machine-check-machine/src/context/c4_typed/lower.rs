@@ -236,13 +236,16 @@ struct FnLowerer<'a> {
 }
 
 impl FnLowerer<'_> {
+    fn local_type(&self, ident: &WIdent) -> WType {
+        let ty = self
+            .local_types
+            .get(ident)
+            .expect("Ident should have local type");
+        self.ctx.wir_type(*ty)
+    }
+
     fn signedness(&self, ident: &WIdent) -> Option<Signedness> {
-        let ty = self.local_types.get(ident);
-        let Some(ty) = ty else {
-            // type is not in local ident types, do not determine signedness
-            return None;
-        };
-        let ty = self.ctx.wir_type(*ty);
+        let ty = self.local_type(ident);
         self.type_signedness(&ty)
     }
 
