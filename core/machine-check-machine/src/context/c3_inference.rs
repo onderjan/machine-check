@@ -79,42 +79,6 @@ impl WInferenceContext {
         constraints.noneq.push(WConstraint::Assign(stmt.clone()));
     }
 
-    fn new_bitvector(&mut self, width: Option<u32>) -> WTypeId {
-        self.new_bitvector_like("Bitvector", width)
-    }
-
-    fn new_unsigned(&mut self, width: Option<u32>) -> WTypeId {
-        self.new_bitvector_like("Unsigned", width)
-    }
-
-    fn new_signed(&mut self, width: Option<u32>) -> WTypeId {
-        self.new_bitvector_like("Signed", width)
-    }
-
-    fn new_bitvector_like(&mut self, name: &str, width: Option<u32>) -> WTypeId {
-        //let arg = WPartialPathArgument::Uint(width, WSpan::call_site());
-        let generics = if let Some(width) = width {
-            vec![self.known_type_id(WType::Number(width, WSpan::call_site()))]
-        } else {
-            vec![]
-        };
-        let ty = WType::Path(WTypePath {
-            leading_colon: Some(WSpan::call_site()),
-            segments: vec![
-                WTypePathSegment {
-                    ident: WIdent::new(String::from("machine_check"), WSpan::call_site()),
-                    generics: None,
-                },
-                WTypePathSegment {
-                    ident: WIdent::new(String::from(name), WSpan::call_site()),
-                    generics: Some(generics),
-                },
-            ],
-        });
-
-        self.known_type_id(ty)
-    }
-
     fn new_bool(&mut self) -> WTypeId {
         let ty = WType::Path(WTypePath {
             leading_colon: None,

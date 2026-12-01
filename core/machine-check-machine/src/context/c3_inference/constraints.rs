@@ -349,37 +349,6 @@ impl super::WInferenceContext {
     ) -> Result<Option<bool>, Error> {
         if call.fn_path.leading_colon.is_some() && call.fn_path.segments.len() == 3 {
             let segments = &call.fn_path.segments;
-            let is_bitvector = segments[1].ident.name() == "Bitvector";
-            let is_unsigned = segments[1].ident.name() == "Unsigned";
-            let is_signed = segments[1].ident.name() == "Signed";
-
-            if segments[0].ident.name() == "machine_check"
-                && (is_bitvector || is_unsigned || is_signed)
-                && segments[2].ident.name() == "new"
-            {
-                let mut width = None;
-                if let Some(generics) = &segments[1].generics {
-                    if generics.arguments.len() == 1 {
-                        let arg = &generics.arguments[0];
-                        if let WInferenceType::Inferred(WType::Number(num, _span)) =
-                            self.types[arg.index()]
-                        {
-                            width = Some(num)
-                        }
-                    }
-                }
-                let bitvector_ty = if is_bitvector {
-                    self.new_bitvector(width)
-                } else if is_unsigned {
-                    self.new_unsigned(width)
-                } else {
-                    self.new_signed(width)
-                };
-
-                // constrain the output to be a bitvector of the given width
-                self.add_eq_constraint(fn_index, left_ty, bitvector_ty);
-                return Ok(Some(true));
-            }
 
             if segments[0].ident.name() == "machine_check"
                 && segments[1].ident.name() == "BitvectorArray"
