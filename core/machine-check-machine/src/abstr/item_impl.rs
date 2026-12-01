@@ -41,11 +41,11 @@ pub fn process_item_impl(
     results
 }
 
-pub fn fold_impl_item_fn(impl_item_fn: WItemFn<YIr>) -> WItemFn<YAbstr> {
+pub fn fold_impl_item_fn(item: WItemFn<YIr>) -> WItemFn<YAbstr> {
     let signature = WFnSignature {
-        ident: impl_item_fn.signature.ident,
-        inputs: impl_item_fn.signature.inputs,
-        output: impl_item_fn.signature.output,
+        ident: item.signature.ident,
+        inputs: item.signature.inputs,
+        output: item.signature.output,
     };
 
     let mut locals_and_args_map = HashMap::new();
@@ -61,7 +61,7 @@ pub fn fold_impl_item_fn(impl_item_fn: WItemFn<YIr>) -> WItemFn<YAbstr> {
         );
     }
 
-    for local in &impl_item_fn.body.locals {
+    for local in &item.body.locals {
         locals_and_args_map.insert(local.ident.clone(), local.clone());
     }
 
@@ -71,15 +71,16 @@ pub fn fold_impl_item_fn(impl_item_fn: WItemFn<YIr>) -> WItemFn<YAbstr> {
             next_cloned_id: 0,*/
         };
 
-    let block = converter.fold_block(impl_item_fn.body.block);
+    let block = converter.fold_block(item.body.block);
 
     WItemFn {
-        visibility: impl_item_fn.visibility,
+        impl_self_ty: item.impl_self_ty,
+        visibility: item.visibility,
         signature,
         body: WItemFnBody {
-            locals: impl_item_fn.body.locals,
+            locals: item.body.locals,
             block,
-            result: impl_item_fn.body.result,
+            result: item.body.result,
         },
     }
 }

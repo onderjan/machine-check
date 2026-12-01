@@ -76,6 +76,7 @@ impl WOuterContext {
         let signature = self.fold_signature(Some(self_ty), item_fn.sig)?;
 
         Ok(WItemFn {
+            impl_self_ty: Some(self_ty),
             visibility,
             signature,
             body: WOptSynBlock(if internal { None } else { Some(*item_fn.block) }),

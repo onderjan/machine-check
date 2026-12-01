@@ -69,8 +69,8 @@ struct FunctionFolder<'a> {
 }
 
 impl FunctionFolder<'_> {
-    pub fn fold(mut self, impl_item: WItemFn<YBuild>) -> Result<WItemFn<YTac>, Errors> {
-        let visibility = impl_item.visibility;
+    pub fn fold(mut self, item: WItemFn<YBuild>) -> Result<WItemFn<YTac>, Errors> {
+        let visibility = item.visibility;
         let scope_id = 1;
         let outer_scope = FunctionScope {
             local_map: IndexMap::new(),
@@ -78,10 +78,11 @@ impl FunctionFolder<'_> {
         self.scopes.push(outer_scope);
         self.next_scope_id = scope_id + 1;
 
-        let mut signature = impl_item.signature;
+        let mut signature = item.signature;
 
-        let Some(body) = impl_item.body.0 else {
+        let Some(body) = item.body.0 else {
             return Ok(WItemFn {
+                impl_self_ty: item.impl_self_ty,
                 visibility,
                 signature,
                 body: WOptItemFnBody(None),
@@ -131,6 +132,7 @@ impl FunctionFolder<'_> {
         }
 
         Ok(WItemFn {
+            impl_self_ty: item.impl_self_ty,
             visibility,
             signature,
             body: WOptItemFnBody(Some(body)),

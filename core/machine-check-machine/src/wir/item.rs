@@ -31,6 +31,7 @@ pub struct WTraitItemFn<T> {
 
 #[derive(Clone, Hash)]
 pub struct WItemFn<Y: YStage> {
+    pub impl_self_ty: Option<Y::TypeId>,
     pub visibility: WVisibility,
     pub signature: WFnSignature<Y::TypeId>,
     pub body: Y::FnBody,
@@ -107,10 +108,12 @@ impl WItemFnBody<YSsa> {
 
 impl WItemFn<YSsa> {
     pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WItemFn<YIr> {
+        let impl_self_ty = self.impl_self_ty.map(&mut *remap_fn);
         let visibility = self.visibility;
         let signature = self.signature.remap(remap_fn);
         let body = self.body.remap(remap_fn);
         WItemFn {
+            impl_self_ty,
             visibility,
             signature,
             body,

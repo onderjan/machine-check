@@ -109,6 +109,7 @@ impl LocalVisitor<'_> {
         }
 
         Ok(WItemFn {
+            impl_self_ty: item_fn.impl_self_ty,
             visibility: item_fn.visibility,
             signature,
             body: WItemFnBody {

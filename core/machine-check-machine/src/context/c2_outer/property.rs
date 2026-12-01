@@ -31,6 +31,7 @@ impl WOuterContext {
                     let subproperty_fn_ident = WIdent::new(format!("__mck_subfn_{}", index), span);
 
                     let item_fn = WItemFn {
+                        impl_self_ty: None,
                         visibility: WVisibility::Public(span),
                         signature: WFnSignature {
                             ident: subproperty_fn_ident,

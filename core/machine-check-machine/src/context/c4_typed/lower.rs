@@ -208,6 +208,7 @@ impl WTypedContext {
         };
 
         let lowered_fn = WItemFn {
+            impl_self_ty: impl_item.impl_self_ty,
             visibility: impl_item.visibility,
             signature,
             body: WItemFnBody {
