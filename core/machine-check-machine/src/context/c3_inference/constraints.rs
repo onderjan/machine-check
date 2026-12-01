@@ -146,6 +146,11 @@ impl super::WInferenceContext {
     ) -> Result<bool, Error> {
         match call {
             WExprHighCall::Call(call) => {
+                if let Some(result) =
+                    self.resolve_special_call_constraint(fn_index, variables, left_ty, call)?
+                {
+                    return Ok(result);
+                }
                 self.resolve_normal_call_constraint(fn_index, variables, left_ty, call)
             }
             WExprHighCall::StdUnary(unary) => {
@@ -198,6 +203,58 @@ impl super::WInferenceContext {
         left_ty: WTypeId,
         call: &WCall<WTypeId>,
     ) -> Result<bool, Error> {
+        let call_path = call.fn_path.clone().without_generics();
+
+        let Some(fn_def) = self.definitions.function_by_path(call_path.clone()) else {
+            // not found
+            return Err(Error::new(
+                ErrorType::UnknownCallFunction(format!("{:?}", call_path)),
+                call_path.span(),
+            ));
+        };
+
+        let signature = &fn_def.signature;
+
+        let num_expected = signature.inputs.len();
+        let num_provided = call.args.len();
+        if num_expected != num_provided {
+            return Err(Error::new(
+                ErrorType::WrongNumberOfArguments(num_expected, num_provided),
+                call_path.span(),
+            ));
+        }
+
+        // constrain left with output
+        let mut constraints = vec![(left_ty, signature.output)];
+
+        // constrain each argument
+        for (arg_ident, arg) in call.args.iter().zip(signature.inputs.iter()) {
+            let constrain_ty = &arg.ty;
+            match arg_ident {
+                WCallArg::Ident(ident) => {
+                    let arg_ty = get_type(variables, ident)?;
+                    constraints.push((arg_ty, *constrain_ty));
+                }
+                WCallArg::Literal(_lit) => {
+                    // TODO: constrain literal call argument
+                }
+            }
+        }
+
+        for (type_a, type_b) in constraints {
+            self.add_eq_constraint(fn_index, type_a, type_b);
+        }
+
+        Ok(true)
+    }
+
+    fn resolve_special_call_constraint(
+        &mut self,
+        fn_index: usize,
+        variables: &BTreeMap<WIdent, WTypeId>,
+        left_ty: WTypeId,
+        call: &WCall<WTypeId>,
+    ) -> Result<Option<bool>, Error> {
         if call.fn_path.leading_colon.is_some() && call.fn_path.segments.len() == 3 {
             let segments = &call.fn_path.segments;
             let is_bitvector = segments[1].ident.name() == "Bitvector";
@@ -229,7 +286,7 @@ impl super::WInferenceContext {
 
                 // constrain the output to be a bitvector of the given width
                 self.add_eq_constraint(fn_index, left_ty, bitvector_ty);
-                return Ok(true);
+                return Ok(Some(true));
             }
 
             if segments[0].ident.name() == "machine_check"
@@ -238,7 +295,7 @@ impl super::WInferenceContext {
                 && call.args.len() == 1
             {
                 // TODO: add constraints
-                return Ok(true);
+                return Ok(Some(true));
             }
 
             if segments[0].ident.name() == "machine_check"
@@ -296,14 +353,14 @@ impl super::WInferenceContext {
 
                             self.add_eq_constraint(fn_index, left_ty, type_id);
                         }
-                        return Ok(true);
+                        return Ok(Some(true));
                     }
                     _ => {
                         // TODO: non-path ext
                     }
                 }
 
-                return Ok(false);
+                return Ok(Some(false));
             }
         }
 
@@ -332,7 +389,7 @@ impl super::WInferenceContext {
                     }
                 }
 
-                return Ok(true);
+                return Ok(Some(true));
             }
 
             if segments[0].ident.name() == "std"
@@ -373,54 +430,11 @@ impl super::WInferenceContext {
                     );
                 }*/
 
-                return Ok(true);
+                return Ok(Some(true));
             }
         }
 
-        let call_path = call.fn_path.clone().without_generics();
-
-        if let Some(fn_def) = self.definitions.function_by_path(call_path.clone()) {
-            let signature = &fn_def.signature;
-
-            let num_expected = signature.inputs.len();
-            let num_provided = call.args.len();
-
-            if num_expected != num_provided {
-                return Err(Error::new(
-                    ErrorType::WrongNumberOfArguments(num_expected, num_provided),
-                    call_path.span(),
-                ));
-            }
-
-            // constrain left with output
-            let mut constraints = vec![(left_ty, signature.output)];
-
-            // constrain each argument
-            for (arg_ident, arg) in call.args.iter().zip(signature.inputs.iter()) {
-                let constrain_ty = &arg.ty;
-                match arg_ident {
-                    WCallArg::Ident(ident) => {
-                        let arg_ty = get_type(variables, ident)?;
-                        constraints.push((arg_ty, *constrain_ty));
-                    }
-                    WCallArg::Literal(_lit) => {
-                        // TODO: constrain literal call argument
-                    }
-                }
-            }
-
-            for (type_a, type_b) in constraints {
-                self.add_eq_constraint(fn_index, type_a, type_b);
-            }
-
-            Ok(true)
-        } else {
-            // not found
-            Err(Error::new(
-                ErrorType::UnknownCallFunction(format!("{:?}", call_path)),
-                call_path.span(),
-            ))
-        }
+        Ok(None)
     }
 }
 
