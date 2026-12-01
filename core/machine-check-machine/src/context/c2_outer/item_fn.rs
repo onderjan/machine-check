@@ -7,7 +7,8 @@ use crate::{
         WOuterContext,
     },
     wir::{
-        WFnArg, WFnSignature, WIdent, WItemFn, WOptSynBlock, WSpan, WTraitItemFn, WTypeId, YBuild,
+        WFnArg, WFnSignature, WGeneric, WGenericKind, WGenericLocation, WIdent, WItemFn,
+        WOptSynBlock, WSpan, WTraitItemFn, WTypeId, YBuild,
     },
     Error, ErrorType, Errors,
 };
@@ -17,10 +18,14 @@ impl WOuterContext {
         &mut self,
         trait_fn: TraitItemFn,
     ) -> Result<WTraitItemFn<WTypeId>, Errors> {
-        let ty = self.new_generic_id(WSpan::from_syn(&trait_fn));
-        let signature = self.fold_signature(Some(ty), trait_fn.sig)?;
+        let self_ty = self.new_generic_id(WGeneric {
+            kind: WGenericKind::Type,
+            location: WGenericLocation::TraitSelf,
+            span: WSpan::from_syn(&trait_fn),
+        });
+        let signature = self.fold_signature(Some(self_ty), trait_fn.sig)?;
 
-        Ok(WTraitItemFn { signature })
+        Ok(WTraitItemFn { self_ty, signature })
     }
 
     pub fn fold_impl_item_fn(

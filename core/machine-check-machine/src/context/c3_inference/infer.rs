@@ -103,10 +103,6 @@ impl WInferenceContext {
 
     fn into_total(self) -> Result<WTypedContext, Error> {
         let mut types = Vec::new();
-        let WInferenceType::Inferred(stand_in) = self.types[self.boolean_type_id.index()].clone()
-        else {
-            panic!("Stand-in type should be inferred");
-        };
         for ty in self.types {
             let span = ty.span();
 
@@ -114,10 +110,6 @@ impl WInferenceContext {
                 WInferenceType::Inferred(ty) => ty,
                 WInferenceType::Infer(_span) => {
                     return Err(Error::new(ErrorType::InferenceFailure, span));
-                }
-                WInferenceType::Generic(_) | WInferenceType::ConstU32(_) => {
-                    // TODO: eliminate generic type
-                    stand_in.clone()
                 }
             };
             types.push(ty);
@@ -135,12 +127,6 @@ impl WInferenceContext {
 fn join_type(lhs: &WInferenceType, rhs: &WInferenceType) -> Result<WInferenceType, Error> {
     let span = lhs.span();
     match (lhs, rhs) {
-        (WInferenceType::ConstU32(span), _) | (_, WInferenceType::ConstU32(span)) => {
-            Ok(WInferenceType::ConstU32(*span))
-        }
-        (WInferenceType::Generic(span), _) | (_, WInferenceType::Generic(span)) => {
-            Ok(WInferenceType::Generic(*span))
-        }
         (WInferenceType::Infer(_), ty) | (ty, WInferenceType::Infer(_)) => Ok(ty.clone()),
         (WInferenceType::Inferred(lhs), WInferenceType::Inferred(rhs)) => {
             let result = match (lhs, rhs) {
@@ -195,6 +181,9 @@ fn join_type(lhs: &WInferenceType, rhs: &WInferenceType) -> Result<WInferenceTyp
                         return Err(Error::new(ErrorType::InferenceFailure, *span));
                     }
                     WType::Number(*lhs, *span)
+                }
+                (WType::Generic(lhs), WType::Generic(rhs)) if lhs == rhs => {
+                    WType::Generic(lhs.clone())
                 }
                 _ => return Err(Error::new(ErrorType::InferenceFailure, span)),
             };

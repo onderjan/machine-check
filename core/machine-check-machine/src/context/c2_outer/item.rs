@@ -12,8 +12,9 @@ use crate::{
     },
     util::{create_path_from_ident, create_type_path, path_matches_global_names},
     wir::{
-        WField, WIdent, WImplItemType, WInferenceType, WItemImpl, WItemImplTrait, WItemStruct,
-        WItemTrait, WPath, WSpan, WType, WTypeId, WVisibility, YBuild,
+        WField, WGeneric, WGenericKind, WGenericLocation, WIdent, WImplItemType, WInferenceType,
+        WItemImpl, WItemImplTrait, WItemStruct, WItemTrait, WPath, WSpan, WType, WTypeId,
+        WVisibility, YBuild,
     },
     Error, ErrorType, Errors,
 };
@@ -102,8 +103,13 @@ impl WOuterContext {
                                 &const_param,
                             )));
                         }
+                        let index = generics.len();
                         let span = WSpan::from_syn(const_param);
-                        generics.push(self.new_const_u32_id(span));
+                        generics.push(self.new_generic_id(WGeneric {
+                            kind: WGenericKind::U32,
+                            location: WGenericLocation::Type(index),
+                            span,
+                        }));
                     }
                 }
             }
@@ -285,10 +291,15 @@ impl WOuterContext {
                             &const_param,
                         )));
                     }
+                    let index = generics.len();
                     let span = WSpan::from_syn(const_param);
                     generics.insert(
                         WIdent::from_syn_ident(const_param.ident.clone()),
-                        self.new_const_u32_id(span),
+                        self.new_generic_id(WGeneric {
+                            kind: WGenericKind::U32,
+                            location: WGenericLocation::Impl(index),
+                            span,
+                        }),
                     );
                 }
             }

@@ -329,6 +329,7 @@ impl super::FnLowerer<'_> {
                 self.type_signedness(&inner)
             }
             WType::Number(_num, _span) => None,
+            WType::Generic(_generic) => None,
         }
     }
 }

@@ -118,6 +118,9 @@ impl WTypedContext {
                     inner: IElementaryType::Boolean,
                 }))
             }
+            WType::Generic(_generic) => {
+                panic!("Cannot lower generic type")
+            }
         }
     }
 }

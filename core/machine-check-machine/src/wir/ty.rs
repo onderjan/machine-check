@@ -27,19 +27,40 @@ pub struct WTypePath {
     pub segments: Vec<WTypePathSegment>,
 }
 
+#[derive(Clone, Hash, PartialEq, Eq, Debug)]
+pub enum WGenericKind {
+    Type,
+    U32,
+}
+
+#[derive(Clone, Hash, PartialEq, Eq, Debug)]
+pub enum WGenericLocation {
+    TraitSelf,
+    Type(usize),
+    Impl(usize),
+    // TODO: generic fns
+    // Fn(usize),
+}
+
+#[derive(Clone, Hash, PartialEq, Eq)]
+pub struct WGeneric {
+    pub kind: WGenericKind,
+    pub location: WGenericLocation,
+    pub span: WSpan,
+}
+
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub enum WType {
     Path(WTypePath),
     Reference(WTypeId, WSpan),
     Number(u32, WSpan),
+    Generic(WGeneric),
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub enum WInferenceType {
     Inferred(WType),
     Infer(WSpan),
-    Generic(WSpan),
-    ConstU32(WSpan),
 }
 
 impl WTypePath {
@@ -103,6 +124,7 @@ impl WType {
             }
             WType::Reference(_inner, span) => *span,
             WType::Number(_num, span) => *span,
+            WType::Generic(generic) => generic.span,
         }
     }
 }
@@ -112,8 +134,6 @@ impl WInferenceType {
         match self {
             WInferenceType::Inferred(ty) => ty.span(),
             WInferenceType::Infer(span) => *span,
-            WInferenceType::Generic(span) => *span,
-            WInferenceType::ConstU32(span) => *span,
         }
     }
 }
@@ -165,6 +185,9 @@ impl Debug for WType {
                 Debug::fmt(&type_id, f)
             }
             WType::Number(num, _span) => write!(f, "number {}", num),
+            WType::Generic(generic) => {
+                write!(f, "generic {:?} at {:?}", generic.kind, generic.location)
+            }
         }
     }
 }
@@ -174,8 +197,6 @@ impl Debug for WInferenceType {
         match self {
             Self::Inferred(ty) => Debug::fmt(&ty, f),
             Self::Infer(_span) => write!(f, "_"),
-            Self::Generic(_span) => write!(f, "generic"),
-            Self::ConstU32(_span) => write!(f, "const u32"),
         }
     }
 }

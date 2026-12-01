@@ -25,6 +25,7 @@ use super::{IntoTypedSyn, WIdent, WImplItemType, YStage};
 
 #[derive(Clone, Debug, Hash)]
 pub struct WTraitItemFn<T> {
+    pub self_ty: T,
     pub signature: WFnSignature<T>,
 }
 
@@ -174,6 +175,7 @@ impl WFnSignature<WTypeId> {
 impl WTraitItemFn<WTypeId> {
     pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WTraitItemFn<ITypeId> {
         WTraitItemFn {
+            self_ty: remap_fn(self.self_ty),
             signature: self.signature.remap(remap_fn),
         }
     }

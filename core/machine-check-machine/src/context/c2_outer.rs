@@ -12,8 +12,8 @@ use syn::{Item, ItemMod};
 
 use crate::{
     wir::{
-        WDefinitions, WFnId, WIdent, WInferenceType, WItemFn, WItemImpl, WPath, WSpan, WType,
-        WTypeId, WTypePath, WTypePathSegment, YBuild,
+        WDefinitions, WFnId, WGeneric, WIdent, WInferenceType, WItemFn, WItemImpl, WPath, WSpan,
+        WType, WTypeId, WTypePath, WTypePathSegment, YBuild,
     },
     Error, ErrorType, Errors,
 };
@@ -52,12 +52,8 @@ impl WOuterContext {
         self.new_partial_type_id(WInferenceType::Infer(span))
     }
 
-    fn new_generic_id(&mut self, span: WSpan) -> WTypeId {
-        self.new_partial_type_id(WInferenceType::Generic(span))
-    }
-
-    fn new_const_u32_id(&mut self, span: WSpan) -> WTypeId {
-        self.new_partial_type_id(WInferenceType::ConstU32(span))
+    fn new_generic_id(&mut self, generic: WGeneric) -> WTypeId {
+        self.new_partial_type_id(WInferenceType::Inferred(WType::Generic(generic)))
     }
 
     fn new_reference_id(&mut self, ty: WTypeId) -> WTypeId {
