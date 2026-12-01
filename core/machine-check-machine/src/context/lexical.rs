@@ -1,35 +1,86 @@
+use std::collections::BTreeMap;
+
 use indexmap::IndexMap;
 
-use crate::wir::{WIdent, WPath, WTypeId};
+use crate::{
+    wir::{WGenericPath, WIdent, WTypeId},
+    Error, ErrorType,
+};
 
 pub struct WLexicalContext {
-    pub self_ty: Option<WTypeId>,
-    pub base: Option<WPath>,
-    pub generic_types: IndexMap<WIdent, WTypeId>,
+    self_ty: Option<WTypeId>,
+    base: WGenericPath<WTypeId>,
+    generic_types: BTreeMap<WIdent, WTypeId>,
 }
 
 impl WLexicalContext {
-    pub fn outside() -> Self {
+    pub fn new() -> Self {
         Self {
             self_ty: None,
-            base: None,
-            generic_types: IndexMap::new(),
+            base: WGenericPath::empty(),
+            generic_types: BTreeMap::new(),
         }
     }
 
-    pub fn inside(self_ty: Option<WTypeId>) -> Self {
-        Self {
-            self_ty,
-            base: None,
-            generic_types: IndexMap::new(),
+    pub fn base(&self) -> &WGenericPath<WTypeId> {
+        &self.base
+    }
+
+    pub fn with_base<T>(
+        &mut self,
+        mut base: WGenericPath<WTypeId>,
+        closure: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        std::mem::swap(&mut self.base, &mut base);
+        let result = closure(self);
+        std::mem::swap(&mut self.base, &mut base);
+        result
+    }
+
+    pub fn self_ty(&self) -> Option<WTypeId> {
+        self.self_ty
+    }
+
+    pub fn with_self_ty<T>(&mut self, self_ty: WTypeId, closure: impl FnOnce(&mut Self) -> T) -> T {
+        let mut self_ty = Some(self_ty);
+        std::mem::swap(&mut self.self_ty, &mut self_ty);
+        let result = closure(self);
+        std::mem::swap(&mut self.self_ty, &mut self_ty);
+        result
+    }
+
+    pub fn with_generic_types<T>(
+        &mut self,
+        types: &IndexMap<WIdent, WTypeId>,
+        closure: impl FnOnce(&mut Self) -> T,
+    ) -> Result<T, Error> {
+        // ensure there is no prohibited shadowing
+        for (ident, _) in types {
+            if self.generic_types.contains_key(ident) {
+                return Err(Error::new(
+                    ErrorType::ShadowingGeneric(ident.name().to_string()),
+                    ident.span(),
+                ));
+            }
         }
+
+        // insert given generic types
+        for (ident, id) in types {
+            self.generic_types.insert(ident.clone(), *id);
+        }
+
+        // run the closure
+        let result = closure(self);
+
+        // remove given generic types
+        for (ident, _) in types {
+            assert!(self.generic_types.remove(ident).is_some());
+        }
+
+        Ok(result)
     }
 
-    pub fn add_base(&mut self, base: WPath) {
-        self.base = Some(base);
-    }
-
-    pub fn add_generic_type(&mut self, ident: WIdent, ty: WTypeId) {
-        self.generic_types.insert(ident, ty);
+    pub fn generic_types(&self) -> &BTreeMap<WIdent, WTypeId> {
+        &self.generic_types
     }
 }

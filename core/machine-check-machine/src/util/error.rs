@@ -38,6 +38,9 @@ pub enum ErrorType {
     UnknownCallFunction(String),
     #[error("Undefined variable '{0}'")]
     UndefinedVariable(String),
+
+    #[error("Shadowing generic '{0}'")]
+    ShadowingGeneric(String),
 }
 
 #[derive(thiserror::Error, Debug, Clone)]

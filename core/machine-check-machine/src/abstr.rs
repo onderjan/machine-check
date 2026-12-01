@@ -109,7 +109,7 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
             if let Some(WItemImplTrait::Machine(_)) = item_impl.trait_ {
                 let super_path =
                     WPath::from_ident(WIdent::new("super".to_string(), WSpan::call_site()));
-                let path = super_path.join(datatype_path.clone());
+                let path = datatype_path.clone().with_base(&super_path);
                 machine_types.push(path);
             }
 

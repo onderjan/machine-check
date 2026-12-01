@@ -20,32 +20,18 @@ impl WOuterContext {
                 let mut type_path = self.fold_type_path(type_path, lexical_context)?;
                 if type_path.leading_colon.is_none() && type_path.segments.len() == 1 {
                     let ident = &type_path.segments[0].ident;
-                    if let Some(generic_ty) = lexical_context.generic_types.get(ident) {
+                    if let Some(generic_ty) = lexical_context.generic_types().get(ident) {
                         return Ok(*generic_ty);
                     }
                 }
 
-                if let Some(self_ty) = lexical_context.self_ty {
+                if let Some(self_ty) = lexical_context.self_ty() {
                     if type_path.matches_relative(&["Self"]) {
                         return Ok(self_ty);
                     }
                 }
 
-                if type_path.leading_colon.is_none() {
-                    if let Some(base) = &lexical_context.base {
-                        type_path.leading_colon = base.leading_colon;
-                        let mut segments: Vec<_> = base
-                            .segments
-                            .iter()
-                            .map(|ident| WGenericPathSegment {
-                                ident: ident.clone(),
-                                generics: None,
-                            })
-                            .collect();
-                        segments.append(&mut type_path.segments);
-                        type_path.segments = segments;
-                    }
-                }
+                type_path = type_path.with_base(lexical_context.base());
 
                 Ok(self.new_known_type_id(WType::Path(type_path)))
             }

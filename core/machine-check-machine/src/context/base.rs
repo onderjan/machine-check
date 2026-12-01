@@ -1,14 +1,5 @@
 use syn::{parse_quote, Item};
 
-use crate::wir::{WPath, WSpan};
-
-pub fn base_path() -> WPath {
-    WPath {
-        leading_colon: Some(WSpan::call_site()),
-        segments: Vec::new(),
-    }
-}
-
 pub fn base_items() -> Vec<Item> {
     // TODO: Clone: Sized
     let std: Item = parse_quote!(

@@ -13,6 +13,7 @@ use crate::{
 impl WOuterContext {
     pub fn fold_trait_fn(
         &mut self,
+        lexical_context: &mut WLexicalContext,
         trait_fn: TraitItemFn,
     ) -> Result<WTraitItemFn<WTypeId>, Errors> {
         let self_ty = self.new_generic_id(WGeneric {
@@ -20,15 +21,19 @@ impl WOuterContext {
             location: WGenericLocation::TraitSelf,
             span: WSpan::from_syn(&trait_fn),
         });
-        let signature = self.fold_signature(Some(self_ty), trait_fn.sig)?;
+
+        // consider the self type when folding the signature
+        let signature = lexical_context.with_self_ty(self_ty, |lexical_context| {
+            self.fold_signature(lexical_context, trait_fn.sig)
+        })?;
 
         Ok(WTraitItemFn { self_ty, signature })
     }
 
     pub fn fold_impl_item_fn(
         &mut self,
+        lexical_context: &mut WLexicalContext,
         mut impl_item_fn: ImplItemFn,
-        self_ty: WTypeId,
     ) -> Result<WItemFn<YBuild>, Errors> {
         if impl_item_fn.defaultness.is_some() {
             return Err(Errors::single(Error::unsupported_syn_construct(
@@ -69,11 +74,17 @@ impl WOuterContext {
         attribute_disallower.visit_item_fn(&item_fn);
         attribute_disallower.into_result()?;
 
+        // add the self context
+
         let visibility = Self::fold_visibility(item_fn.vis)?;
-        let signature = self.fold_signature(Some(self_ty), item_fn.sig)?;
+        let signature = self.fold_signature(lexical_context, item_fn.sig)?;
 
         Ok(WItemFn {
-            impl_self_ty: Some(self_ty),
+            impl_self_ty: Some(
+                lexical_context
+                    .self_ty()
+                    .expect("Impl item should be in impl"),
+            ),
             visibility,
             signature,
             body: WOptSynBlock(if internal { None } else { Some(*item_fn.block) }),
@@ -82,7 +93,7 @@ impl WOuterContext {
 
     fn fold_signature(
         &mut self,
-        self_ty: Option<WTypeId>,
+        lexical_context: &mut WLexicalContext,
         signature: Signature,
     ) -> Result<WFnSignature<WTypeId>, Errors> {
         if signature.constness.is_some() {
@@ -124,10 +135,12 @@ impl WOuterContext {
 
         let signature_span = WSpan::from_syn(&signature);
 
+        // fold
+
         let inputs: Vec<_> = signature
             .inputs
             .into_iter()
-            .map(|fn_arg| self.fold_fn_arg(self_ty, fn_arg))
+            .map(|fn_arg| self.fold_fn_arg(lexical_context, fn_arg))
             .collect();
 
         let inputs = Errors::flat_single_result(inputs)?;
@@ -139,9 +152,7 @@ impl WOuterContext {
                     signature_span,
                 )))
             }
-            syn::ReturnType::Type(_rarrow, ty) => {
-                self.fold_partial_type(*ty, &WLexicalContext::inside(self_ty))?
-            }
+            syn::ReturnType::Type(_rarrow, ty) => self.fold_partial_type(*ty, lexical_context)?,
         };
         Ok(WFnSignature {
             ident: WIdent::from_syn_ident(signature.ident),
@@ -152,12 +163,12 @@ impl WOuterContext {
 
     fn fold_fn_arg(
         &mut self,
-        self_ty: Option<WTypeId>,
+        lexical_context: &mut WLexicalContext,
         fn_arg: FnArg,
     ) -> Result<WFnArg<WTypeId>, Error> {
         let fn_arg = match &fn_arg {
             syn::FnArg::Receiver(receiver) => {
-                let Some(self_ty) = self_ty else {
+                let Some(self_ty) = lexical_context.self_ty() else {
                     return Err(Error::new(
                         ErrorType::IllegalConstruct(String::from(
                             "Self argument in non-impl function",
@@ -207,7 +218,7 @@ impl WOuterContext {
                 };
 
                 let original_ident = WIdent::from_syn_ident(pat_ident.ident);
-                let ty = self.fold_partial_type(*pat_type.ty, &WLexicalContext::inside(self_ty))?;
+                let ty = self.fold_partial_type(*pat_type.ty, lexical_context)?;
 
                 WFnArg {
                     ident: original_ident,

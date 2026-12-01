@@ -63,6 +63,13 @@ impl<T: Clone + Debug> Debug for WGenericPathSegment<T> {
 }
 
 impl<T: Clone> WGenericPath<T> {
+    pub fn empty() -> Self {
+        WGenericPath {
+            leading_colon: None,
+            segments: Vec::new(),
+        }
+    }
+
     pub fn from_ident(ident: WIdent) -> Self {
         WGenericPath {
             leading_colon: None,
@@ -71,6 +78,19 @@ impl<T: Clone> WGenericPath<T> {
                 generics: None,
             }],
         }
+    }
+
+    pub fn with_base(mut self, base: &Self) -> Self {
+        if self.leading_colon.is_some() {
+            // the path is already complete by itself
+            return self;
+        }
+
+        self.leading_colon = base.leading_colon;
+        let mut segments = base.segments.clone();
+        segments.append(&mut self.segments);
+        self.segments = segments;
+        self
     }
 
     pub fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Path {
@@ -252,6 +272,13 @@ impl<T: Clone + Debug> Debug for WGenericPath<T> {
 }
 
 impl WPath {
+    pub fn empty() -> Self {
+        WPath {
+            leading_colon: None,
+            segments: Vec::new(),
+        }
+    }
+
     pub fn from_ident(ident: WIdent) -> Self {
         Self {
             leading_colon: None,
@@ -270,12 +297,31 @@ impl WPath {
         }
     }
 
-    pub fn join(mut self, mut suffix: Self) -> Self {
-        if suffix.leading_colon.is_some() {
-            return suffix;
+    pub fn with_base(mut self, base: &Self) -> Self {
+        if self.leading_colon.is_some() {
+            // the path is already complete by itself
+            return self;
         }
-        self.segments.append(&mut suffix.segments);
+
+        self.leading_colon = base.leading_colon;
+        let mut segments = base.segments.clone();
+        segments.append(&mut self.segments);
+        self.segments = segments;
         self
+    }
+
+    pub fn into_generic<T: Clone>(self) -> WGenericPath<T> {
+        WGenericPath {
+            leading_colon: self.leading_colon,
+            segments: self
+                .segments
+                .into_iter()
+                .map(|ident| WGenericPathSegment {
+                    ident,
+                    generics: None,
+                })
+                .collect(),
+        }
     }
 
     pub fn into_syn(self) -> Path {

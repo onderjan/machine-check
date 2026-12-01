@@ -98,7 +98,7 @@ impl<'a> super::FunctionFolder<'a> {
                 let ty = if let Pat::Type(pat_type) = pat {
                     let ty = self
                         .ctx
-                        .fold_partial_type(*pat_type.ty, &WLexicalContext::outside())?;
+                        .fold_partial_type(*pat_type.ty, &WLexicalContext::new())?;
                     pat = *pat_type.pat;
                     ty
                 } else {

@@ -7,11 +7,8 @@ use syn::{
 };
 
 use crate::{
-    context::{
-        base::{base_items, base_path},
-        WOuterContext,
-    },
-    wir::{WSpan, WPath},
+    context::{lexical::WLexicalContext, WOuterContext},
+    wir::WSpan,
     Error, Errors,
 };
 
@@ -44,14 +41,9 @@ impl WNameContext {
         self.items.retain(|item| !matches!(item, Item::Use(_)));
 
         let mut ctx = WOuterContext::new();
-        ctx.add_syn_items(base_path(), base_items())?;
-        ctx.add_syn_items(
-            WPath {
-                leading_colon: None,
-                segments: Vec::new(),
-            },
-            self.items,
-        )?;
+        ctx.add_base_items();
+        let mut lexical_context = WLexicalContext::new();
+        ctx.add_syn_items(&mut lexical_context, self.items)?;
         Ok(ctx)
     }
 

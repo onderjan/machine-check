@@ -17,7 +17,11 @@ use crate::{
 };
 
 impl WOuterContext {
-    pub fn fold_item_trait(&mut self, item: ItemTrait) -> Result<WItemTrait<WTypeId>, Errors> {
+    pub fn fold_item_trait(
+        &mut self,
+        lexical_context: &mut WLexicalContext,
+        item: ItemTrait,
+    ) -> Result<WItemTrait<WTypeId>, Errors> {
         // TODO: reject unsupported
 
         let mut fns = Vec::new();
@@ -32,7 +36,7 @@ impl WOuterContext {
             let trait_item_span = WSpan::from_syn(&trait_item);
             let err_msg = match trait_item {
                 TraitItem::Fn(impl_item) => {
-                    fns.push(self.fold_trait_fn(impl_item));
+                    fns.push(self.fold_trait_fn(lexical_context, impl_item));
                     None
                 }
                 _ => Some("Trait item kind"),
@@ -52,11 +56,12 @@ impl WOuterContext {
 
     pub fn fold_item_struct(
         &mut self,
+        lexical_context: &mut WLexicalContext,
         mut item: ItemStruct,
     ) -> Result<WItemStruct<WTypeId>, Errors> {
         let item_span = WSpan::from_syn(&item);
 
-        let mut generics = Vec::new();
+        let mut generics = IndexMap::new();
 
         if let Some(internal) = item
             .attrs
@@ -101,12 +106,24 @@ impl WOuterContext {
                             )));
                         }
                         let index = generics.len();
+                        let ident = WIdent::from_syn_ident(const_param.ident.clone());
                         let span = WSpan::from_syn(const_param);
-                        generics.push(self.new_generic_id(WGeneric {
-                            kind: WGenericKind::U32,
-                            location: WGenericLocation::Type(index),
-                            span,
-                        }));
+                        if generics
+                            .insert(
+                                ident.clone(),
+                                self.new_generic_id(WGeneric {
+                                    kind: WGenericKind::U32,
+                                    location: WGenericLocation::Type(index),
+                                    span,
+                                }),
+                            )
+                            .is_some()
+                        {
+                            return Err(Errors::single(Error::new(
+                                ErrorType::ShadowingGeneric(ident.name().to_string()),
+                                ident.span(),
+                            )));
+                        }
                     }
                 }
             }
@@ -147,9 +164,7 @@ impl WOuterContext {
                         };
 
                         for parsed_path in parsed {
-                            derives.push(
-                                self.fold_partial_path(parsed_path, &WLexicalContext::outside())?,
-                            );
+                            derives.push(self.fold_partial_path(parsed_path, lexical_context)?);
                         }
                         allowed = true;
                     } else if meta.path.is_ident("allow") {
@@ -205,6 +220,8 @@ impl WOuterContext {
             )));
         };
 
+        // TODO: support Self and generics here, merging with impl
+
         let mut fields = Vec::new();
 
         for field in fields_named.named {
@@ -215,7 +232,7 @@ impl WOuterContext {
             let visibility = Self::fold_visibility(field.vis)?;
             let field_ident = WIdent::from_syn_ident(field_ident);
             let field = self
-                .fold_partial_type(field.ty, &WLexicalContext::outside())
+                .fold_partial_type(field.ty, lexical_context)
                 .map(|ty| (field_ident, WField { visibility, ty }));
 
             fields.push(field);
@@ -223,6 +240,8 @@ impl WOuterContext {
 
         let fields = Errors::vec_result(fields)?;
         let fields = IndexMap::from_iter(fields);
+
+        let generics = generics.into_values().collect();
 
         Ok(WItemStruct {
             visibility,
@@ -235,8 +254,8 @@ impl WOuterContext {
 
     pub fn fold_item_impl(
         &mut self,
+        lexical_context: &mut WLexicalContext,
         item: ItemImpl,
-        base: WPath,
     ) -> Result<WItemImpl<YBuild>, Errors> {
         if item.defaultness.is_some() {
             return Err(Errors::single(Error::unsupported_syn_construct(
@@ -288,16 +307,25 @@ impl WOuterContext {
                             &const_param,
                         )));
                     }
+                    let ident = WIdent::from_syn_ident(const_param.ident.clone());
                     let index = generics.len();
                     let span = WSpan::from_syn(const_param);
-                    generics.insert(
-                        WIdent::from_syn_ident(const_param.ident.clone()),
-                        self.new_generic_id(WGeneric {
-                            kind: WGenericKind::U32,
-                            location: WGenericLocation::Impl(index),
-                            span,
-                        }),
-                    );
+                    if generics
+                        .insert(
+                            ident.clone(),
+                            self.new_generic_id(WGeneric {
+                                kind: WGenericKind::U32,
+                                location: WGenericLocation::Impl(index),
+                                span,
+                            }),
+                        )
+                        .is_some()
+                    {
+                        return Err(Errors::single(Error::new(
+                            ErrorType::ShadowingGeneric(ident.name().to_string()),
+                            ident.span(),
+                        )));
+                    }
                 }
             }
         }
@@ -327,42 +355,55 @@ impl WOuterContext {
 
         let mut errors = Vec::new();
 
-        let mut lexical_context = WLexicalContext::outside();
-        for (ident, ty) in &generics {
-            lexical_context.add_generic_type(ident.clone(), *ty);
-        }
-        lexical_context.add_base(base);
+        let mut self_ty = WPath::empty();
 
-        let self_ty = self.fold_partial_type(*item.self_ty.clone(), &lexical_context)?;
-
-        let WInferenceType::Inferred(WType::Path(self_ty_path)) =
-            self.types[self_ty.index()].clone()
-        else {
-            return Err(Errors::single(Error::unsupported_syn_construct(
-                "Non-path self type",
-                &item.self_ty,
-            )));
-        };
-
-        for impl_item in item.items {
-            let impl_item_span = WSpan::from_syn(&impl_item);
-            let err_msg = match impl_item {
-                ImplItem::Type(impl_item) => {
-                    impl_item_types.push(self.fold_impl_item_type(impl_item));
-                    None
+        // consider the generic types when folding the self type + impl items
+        lexical_context.with_generic_types(&generics, |lexical_context| {
+            let self_type_id = match self.fold_partial_type(*item.self_ty.clone(), lexical_context)
+            {
+                Ok(self_type_id) => self_type_id,
+                Err(err) => {
+                    errors.push(err);
+                    return;
                 }
-                ImplItem::Fn(impl_item) => {
-                    impl_item_fns.push(self.fold_impl_item_fn(impl_item, self_ty));
-                    None
-                }
-                ImplItem::Const(_) => Some("Associated consts"),
-                ImplItem::Macro(_) => Some("Macro invocations in impl"),
-                _ => Some("Implementation item kind"),
             };
-            if let Some(err_msg) = err_msg {
-                errors.push(Error::unsupported_construct(err_msg, impl_item_span));
-            }
-        }
+
+            let WInferenceType::Inferred(WType::Path(self_ty_path)) =
+                self.types[self_type_id.index()].clone()
+            else {
+                errors.push(Error::unsupported_syn_construct(
+                    "Non-path self type",
+                    &item.self_ty,
+                ));
+                return;
+            };
+            self_ty = self_ty_path.without_generics();
+
+            // consider the self type when folding the impl items
+            lexical_context.with_self_ty(self_type_id, |lexical_context| {
+                for impl_item in item.items {
+                    let impl_item_span = WSpan::from_syn(&impl_item);
+                    let err_msg = match impl_item {
+                        ImplItem::Type(impl_item) => {
+                            impl_item_types
+                                .push(self.fold_impl_item_type(lexical_context, impl_item));
+                            None
+                        }
+                        ImplItem::Fn(impl_item) => {
+                            impl_item_fns.push(self.fold_impl_item_fn(lexical_context, impl_item));
+                            None
+                        }
+                        ImplItem::Const(_) => Some("Associated consts"),
+                        ImplItem::Macro(_) => Some("Macro invocations in impl"),
+                        _ => Some("Implementation item kind"),
+                    };
+                    if let Some(err_msg) = err_msg {
+                        errors.push(Error::unsupported_construct(err_msg, impl_item_span));
+                    }
+                }
+            });
+        })?;
+
         let impl_item_types = Errors::flat_single_result(impl_item_types);
         let impl_item_fns = Errors::flat_result(impl_item_fns);
 
@@ -372,7 +413,7 @@ impl WOuterContext {
         let generics = generics.into_values().collect();
 
         Ok(WItemImpl {
-            self_ty: self_ty_path.clone().without_generics(),
+            self_ty,
             generics,
             trait_,
             impl_item_types,
@@ -382,6 +423,7 @@ impl WOuterContext {
 
     pub fn fold_impl_item_type(
         &mut self,
+        lexical_context: &mut WLexicalContext,
         impl_item: ImplItemType,
     ) -> Result<WImplItemType<WTypeId>, Error> {
         let visibility = Self::fold_visibility(impl_item.vis)?;
@@ -402,7 +444,7 @@ impl WOuterContext {
         Ok(WImplItemType {
             visibility,
             left_ident: WIdent::from_syn_ident(impl_item.ident),
-            right_path: self.fold_partial_path(ty.path, &WLexicalContext::outside())?,
+            right_path: self.fold_partial_path(ty.path, lexical_context)?,
         })
     }
 

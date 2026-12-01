@@ -11,9 +11,10 @@ mod property;
 use syn::{Item, ItemMod};
 
 use crate::{
+    context::{base::base_items, lexical::WLexicalContext},
     wir::{
         WDefinitions, WFnId, WGeneric, WGenericPath, WGenericPathSegment, WIdent, WInferenceType,
-        WItemFn, WItemImpl, WPath, WSpan, WType, WTypeId, YBuild,
+        WItemFn, WItemImpl, WSpan, WType, WTypeId, YBuild,
     },
     Error, ErrorType, Errors,
 };
@@ -100,46 +101,68 @@ impl WOuterContext {
         }))
     }
 
-    pub fn add_syn_items(&mut self, base: WPath, items: Vec<Item>) -> Result<(), Errors> {
-        let mut errors = Vec::new();
+    pub fn add_base_items(&mut self) {
+        let mut lexical_context = WLexicalContext::new();
+        lexical_context
+            .with_base(
+                WGenericPath {
+                    leading_colon: Some(WSpan::call_site()),
+                    segments: Vec::new(),
+                },
+                |lexical_context| self.add_syn_items(lexical_context, base_items()),
+            )
+            .expect("Adding base items should succeed");
+    }
 
+    pub fn add_syn_items(
+        &mut self,
+        lexical_context: &mut WLexicalContext,
+        items: Vec<Item>,
+    ) -> Result<(), Errors> {
+        let mut errors = Vec::new();
         for item in items {
-            match self.add_syn_item(base.clone(), item) {
+            match self.add_syn_item(lexical_context, item) {
                 Ok(()) => {}
                 Err(errs) => errors.push(errs),
             }
         }
-
         Errors::errors_vec_to_result(errors)?;
-
         Ok(())
     }
 
-    pub fn add_syn_item(&mut self, base: WPath, item: Item) -> Result<(), Errors> {
+    pub fn add_syn_item(
+        &mut self,
+        lexical_context: &mut WLexicalContext,
+        item: Item,
+    ) -> Result<(), Errors> {
         let mut errors = Vec::new();
 
         match item {
             Item::Struct(item) => {
-                let local_path = WIdent::from_syn_ident(item.ident.clone()).into_stripped_path();
-                let path = base.clone().join(local_path);
+                let path = WIdent::from_syn_ident(item.ident.clone())
+                    .into_path()
+                    .with_base(lexical_context.base())
+                    .without_generics();
 
-                match self.fold_item_struct(item) {
+                match self.fold_item_struct(lexical_context, item) {
                     Ok(item_struct) => self.definitions.add_struct(path, item_struct),
                     Err(err) => errors.push(err),
                 }
             }
-            Item::Impl(item) => match self.fold_item_impl(item, base.clone()) {
+            Item::Impl(item) => match self.fold_item_impl(lexical_context, item) {
                 Ok(item_impl) => {
-                    self.add_impl(base.clone(), item_impl)?;
+                    self.add_impl(lexical_context, item_impl)?;
                 }
                 Err(err) => errors.push(err),
             },
-            Item::Mod(item) => self.process_mod(base.clone(), item)?,
+            Item::Mod(item) => self.process_mod(lexical_context, item)?,
             Item::Trait(item) => {
-                let local_path = WIdent::from_syn_ident(item.ident.clone()).into_stripped_path();
-                let path = base.clone().join(local_path);
+                let path = WIdent::from_syn_ident(item.ident.clone())
+                    .into_path()
+                    .with_base(lexical_context.base())
+                    .without_generics();
 
-                match self.fold_item_trait(item) {
+                match self.fold_item_trait(lexical_context, item) {
                     Ok(item) => self.definitions.add_trait(path, item),
                     Err(err) => errors.push(err),
                 }
@@ -152,17 +175,32 @@ impl WOuterContext {
         Ok(())
     }
 
-    fn process_mod(&mut self, base: WPath, item_mod: ItemMod) -> Result<(), Errors> {
+    fn process_mod(
+        &mut self,
+        lexical_context: &mut WLexicalContext,
+        item_mod: ItemMod,
+    ) -> Result<(), Errors> {
         let Some((_, items)) = item_mod.content else {
             return Ok(());
         };
-        let path = WPath::from_ident(WIdent::from_syn_ident(item_mod.ident));
-        let base = base.join(path);
-        self.add_syn_items(base, items)
+        let module_path = WGenericPath::from_ident(WIdent::from_syn_ident(item_mod.ident));
+        let module_path = module_path.with_base(lexical_context.base());
+
+        // update the base
+        lexical_context.with_base(module_path, |lexical_context| {
+            self.add_syn_items(lexical_context, items)
+        })
     }
 
-    fn add_impl(&mut self, base: WPath, item_impl: WItemImpl<YBuild>) -> Result<(), Error> {
-        let datatype_path = base.join(item_impl.self_ty.clone());
+    fn add_impl(
+        &mut self,
+        lexical_context: &mut WLexicalContext,
+        item_impl: WItemImpl<YBuild>,
+    ) -> Result<(), Error> {
+        let datatype_path = item_impl
+            .self_ty
+            .clone()
+            .with_base(&lexical_context.base().clone().without_generics());
         let Some(self_datatype) = self.definitions.type_id(&datatype_path) else {
             return Err(Error::new(
                 ErrorType::IllegalConstruct(String::from("Unknown self type")),

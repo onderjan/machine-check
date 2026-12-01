@@ -150,7 +150,7 @@ impl RightExprFolder<'_, '_, '_> {
         let wir_fn_path = self
             .fn_folder
             .ctx
-            .fold_partial_path(fn_path.clone(), &WLexicalContext::outside())?;
+            .fold_partial_path(fn_path.clone(), &WLexicalContext::new())?;
         // ensure it is not a local-scope ident
         if wir_fn_path.leading_colon.is_none() && wir_fn_path.segments.len() == 1 {
             let ident = &wir_fn_path.segments[0].ident;
@@ -274,7 +274,7 @@ impl RightExprFolder<'_, '_, '_> {
                 qself: None,
                 path: expr_struct.path,
             },
-            &WLexicalContext::outside(),
+            &WLexicalContext::new(),
         )?);
         let ty = self.fn_folder.ctx.new_known_type_id(ty);
 
