@@ -1,6 +1,6 @@
 use std::fmt::Debug;
 
-use crate::wir::{WDefinitions, WIdent, WType, WTypeId, WTypePath, WTypePathSegment, YTac};
+use crate::wir::{WDefinitions, WGenericPath, WGenericPathSegment, WIdent, WType, WTypeId, YTac};
 
 mod convert;
 mod lower;
@@ -54,18 +54,18 @@ impl WTypedContext {
         let inner_ty = self.types[inner.index()].clone();
         let span = inner_ty.span();
 
-        let ty = WType::Path(WTypePath {
+        let ty = WType::Path(WGenericPath {
             leading_colon: Some(span),
             segments: vec![
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from("mck"), span),
                     generics: None,
                 },
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from("forward"), span),
                     generics: None,
                 },
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from("PhiArg"), span),
                     generics: Some(vec![inner]),
                 },
@@ -78,18 +78,18 @@ impl WTypedContext {
         let inner_ty = self.types[inner.index()].clone();
         let span = inner_ty.span();
 
-        let ty = WType::Path(WTypePath {
+        let ty = WType::Path(WGenericPath {
             leading_colon: Some(span),
             segments: vec![
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from("mck"), span),
                     generics: None,
                 },
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from("concr"), span),
                     generics: None,
                 },
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from("PanicResult"), span),
                     generics: Some(vec![inner]),
                 },

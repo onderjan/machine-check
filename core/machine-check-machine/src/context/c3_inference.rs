@@ -3,8 +3,8 @@ use std::fmt::Debug;
 use union_find::{QuickUnionUf, UnionBySize, UnionFind};
 
 use crate::wir::{
-    WDefinitions, WIdent, WInferenceType, WSpan, WStmtAssign, WType, WTypeId, WTypePath,
-    WTypePathSegment, YTac,
+    WDefinitions, WGenericPath, WGenericPathSegment, WIdent, WInferenceType, WSpan, WStmtAssign,
+    WType, WTypeId, YTac,
 };
 
 mod constraints;
@@ -80,9 +80,9 @@ impl WInferenceContext {
     }
 
     fn new_bool(&mut self) -> WTypeId {
-        let ty = WType::Path(WTypePath {
+        let ty = WType::Path(WGenericPath {
             leading_colon: None,
-            segments: vec![WTypePathSegment {
+            segments: vec![WGenericPathSegment {
                 ident: WIdent::new(String::from("bool"), WSpan::call_site()),
                 generics: None,
             }],

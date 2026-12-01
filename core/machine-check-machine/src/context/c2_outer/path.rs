@@ -5,11 +5,8 @@ use syn::{
 
 use crate::{
     context::WOuterContext,
-    wir::{
-        WGenericPath, WGenericPathSegment, WIdent, WPath, WPathGenerics, WSpan, WType, WTypeId,
-        WTypePath, WTypePathSegment,
-    },
-    Error, ErrorType,
+    wir::{WGenericPath, WGenericPathSegment, WIdent, WPath, WSpan, WType, WTypeId},
+    Error,
 };
 
 pub struct WPathContext {
@@ -70,10 +67,10 @@ impl WOuterContext {
                 if type_path.leading_colon.is_none() {
                     if let Some(base) = &path_context.base {
                         type_path.leading_colon = base.leading_colon;
-                        let mut segments: Vec<WTypePathSegment> = base
+                        let mut segments: Vec<_> = base
                             .segments
                             .iter()
-                            .map(|ident| WTypePathSegment {
+                            .map(|ident| WGenericPathSegment {
                                 ident: ident.clone(),
                                 generics: None,
                             })
@@ -110,7 +107,7 @@ impl WOuterContext {
         &mut self,
         type_path: TypePath,
         path_context: &WPathContext,
-    ) -> Result<WTypePath, Error> {
+    ) -> Result<WGenericPath<WTypeId>, Error> {
         if let Some(qself) = type_path.qself {
             return Err(Error::unsupported_construct(
                 "Qualified self",
@@ -118,25 +115,7 @@ impl WOuterContext {
             ));
         }
 
-        let path = self.fold_partial_path(type_path.path, path_context)?;
-
-        // reject turbofish in type
-        for segment in &path.segments {
-            if matches!(
-                segment.generics,
-                Some(WPathGenerics {
-                    turbofish: Some(_),
-                    ..
-                })
-            ) {
-                return Err(Error::new(
-                    ErrorType::IllegalConstruct(String::from("Turbofish in type")),
-                    segment.ident.span(),
-                ));
-            }
-        }
-
-        Ok(path.into_type_like())
+        self.fold_partial_path(type_path.path, path_context)
     }
 
     pub fn fold_partial_path(
@@ -183,10 +162,7 @@ impl WOuterContext {
         &mut self,
         generics: AngleBracketedGenericArguments,
         path_context: &WPathContext,
-    ) -> Result<WPathGenerics<WTypeId>, Error> {
-        let turbofish = generics
-            .colon2_token
-            .map(|turbofish| WSpan::from_syn(&turbofish));
+    ) -> Result<Vec<WTypeId>, Error> {
         let mut arguments: Vec<WTypeId> = Vec::new();
         for argument in generics.args {
             let arg_span = WSpan::from_syn(&argument);
@@ -232,9 +208,6 @@ impl WOuterContext {
 
             arguments.push(arg_result);
         }
-        Ok(WPathGenerics {
-            turbofish,
-            arguments,
-        })
+        Ok(arguments)
     }
 }

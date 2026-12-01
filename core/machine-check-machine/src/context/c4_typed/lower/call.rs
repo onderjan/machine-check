@@ -38,10 +38,10 @@ impl super::FnLowerer<'_> {
             && call.args.len() == 1
         {
             if let Some(generics) = &call.fn_path.segments[1].generics {
-                if generics.arguments.len() == 1 {
+                if generics.len() == 1 {
                     if let WCallArg::Literal(Lit::Int(lit_int)) = &call.args[0] {
                         if let Ok(value) = lit_int.base10_parse() {
-                            let arg = generics.arguments[0];
+                            let arg = generics[0];
                             if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
                                 let bound = RBound::new(width);
                                 let bitvector = ConcreteBitvector::new(value, bound);
@@ -63,9 +63,9 @@ impl super::FnLowerer<'_> {
             if let (WCallArg::Ident(arg), Some(generics)) =
                 (&call.args[0], &call.fn_path.segments[1].generics)
             {
-                if generics.arguments.len() == 2 {
-                    let index_width_ty = &generics.arguments[0];
-                    let element_width_ty = &generics.arguments[1];
+                if generics.len() == 2 {
+                    let index_width_ty = &generics[0];
+                    let element_width_ty = &generics[1];
 
                     let WType::Number(index_width, _) = self
                         .ctx
@@ -137,8 +137,8 @@ impl super::FnLowerer<'_> {
                 };
 
                 if let Some(generics) = &call.fn_path.segments[1].generics {
-                    if generics.arguments.len() == 1 {
-                        let arg = generics.arguments[0];
+                    if generics.len() == 1 {
+                        let arg = generics[0];
                         if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
                             return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
                                 signed,

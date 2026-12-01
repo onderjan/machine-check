@@ -301,7 +301,6 @@ impl super::WInferenceContext {
                 };
 
                 path.segments.pop();
-                let path = path.into_type_like();
                 self.partial_type_id(WInferenceType::Inferred(WType::Path(path)))
             };
             let fn_ty = self.instantiate(impl_self_ty, &mut inst_map)?;
@@ -365,8 +364,8 @@ impl super::WInferenceContext {
             {
                 let mut width = None;
                 if let Some(generics) = &segments[1].generics {
-                    if generics.arguments.len() == 1 {
-                        let arg = &generics.arguments[0];
+                    if generics.len() == 1 {
+                        let arg = &generics[0];
                         if let WInferenceType::Inferred(WType::Number(num, span)) =
                             self.types[arg.index()]
                         {
@@ -443,9 +442,9 @@ impl super::WInferenceContext {
                 //let right_ty = get_type(types, ident)?;
 
                 if let Some(generics) = &segments[2].generics {
-                    if generics.arguments.len() == 1 {
+                    if generics.len() == 1 {
                         // add constraint for the left type
-                        let into_ty = generics.arguments[0];
+                        let into_ty = generics[0];
                         self.add_eq_constraint(fn_index, left_ty, into_ty);
                     }
                 }

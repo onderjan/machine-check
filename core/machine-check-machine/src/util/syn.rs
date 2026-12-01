@@ -1,10 +1,10 @@
 use proc_macro2::Span;
 use syn::{
-    punctuated::Punctuated, token::Comma, AngleBracketedGenericArguments, BinOp, Block, Expr,
-    ExprAssign, ExprBinary, ExprCall, ExprField, ExprPath, ExprReference, FieldValue, FnArg,
-    GenericArgument, Ident, ImplItem, ImplItemFn, ImplItemType, Item, ItemImpl, ItemMod, Local,
-    LocalInit, Member, Pat, PatIdent, PatType, PatWild, Path, PathArguments, PathSegment, Receiver,
-    ReturnType, Signature, Stmt, Token, Type, TypePath, TypeReference, Visibility,
+    punctuated::Punctuated, spanned::Spanned, token::Comma, AngleBracketedGenericArguments, BinOp,
+    Block, Expr, ExprAssign, ExprBinary, ExprCall, ExprField, ExprPath, ExprReference, FieldValue,
+    FnArg, GenericArgument, Ident, ImplItem, ImplItemFn, ImplItemType, Item, ItemImpl, ItemMod,
+    Local, LocalInit, Member, Pat, PatIdent, PatType, PatWild, Path, PathArguments, PathSegment,
+    Receiver, ReturnType, Signature, Stmt, Token, Type, TypePath, TypeReference, Visibility,
 };
 use syn_path::path;
 
@@ -92,6 +92,16 @@ pub fn create_angle_bracketed_path_arguments(
         args: Punctuated::<_, Comma>::from_iter(args),
         gt_token: Token![>](span),
     })
+}
+
+pub fn fill_turbofish(path: &mut Path) {
+    for segment in &mut path.segments {
+        let span = segment.span();
+        match &mut segment.arguments {
+            PathArguments::AngleBracketed(args) => args.colon2_token = Some(Token![::](span)),
+            PathArguments::None | PathArguments::Parenthesized(_) => {}
+        }
+    }
 }
 
 // --- PATTERNS ---

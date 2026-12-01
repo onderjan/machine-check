@@ -6,18 +6,12 @@ use syn::{
     PathSegment, Token, Type,
 };
 
-use crate::wir::{ident::WIdent, WSpan, WTypeId, WTypePath, WTypePathSegment};
-
-#[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WPathGenerics<T: Clone> {
-    pub turbofish: Option<WSpan>,
-    pub arguments: Vec<T>,
-}
+use crate::wir::{ident::WIdent, WSpan};
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub struct WGenericPathSegment<T: Clone> {
     pub ident: WIdent,
-    pub generics: Option<WPathGenerics<T>>,
+    pub generics: Option<Vec<T>>,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
@@ -32,20 +26,15 @@ pub struct WPath {
     pub segments: Vec<WIdent>,
 }
 
-impl<T: Clone> WPathGenerics<T> {
-    pub fn remap<R: Clone>(self, remap_fn: &mut impl FnMut(T) -> R) -> WPathGenerics<R> {
-        WPathGenerics {
-            turbofish: self.turbofish,
-            arguments: self.arguments.into_iter().map(remap_fn).collect(),
-        }
-    }
-}
-
 impl<T: Clone> WGenericPathSegment<T> {
     pub fn remap<R: Clone>(self, remap_fn: &mut impl FnMut(T) -> R) -> WGenericPathSegment<R> {
+        let generics = self
+            .generics
+            .map(|generics| generics.into_iter().map(remap_fn).collect());
+
         WGenericPathSegment {
             ident: self.ident,
-            generics: self.generics.map(|generics| generics.remap(remap_fn)),
+            generics,
         }
     }
 }
@@ -54,12 +43,11 @@ impl<T: Clone + Debug> Debug for WGenericPathSegment<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         Debug::fmt(&self.ident, f)?;
         if let Some(generics) = &self.generics {
-            if generics.turbofish.is_some() {
-                write!(f, "::")?;
-            }
+            // turbofish is not retained here
+            // it is supplemented by outer context
             write!(f, "<")?;
             let mut first = true;
-            for arg in &generics.arguments {
+            for arg in generics {
                 if first {
                     first = false;
                 } else {
@@ -102,19 +90,15 @@ impl<T: Clone> WGenericPath<T> {
                 let arguments = match segment.generics {
                     Some(generics) => {
                         let span = segment.ident.span();
-                        let colon2_token = if generics.turbofish.is_some() {
-                            Some(Token![::](span.first()))
-                        } else {
-                            None
-                        };
                         let args = Punctuated::from_iter(
                             generics
-                                .arguments
                                 .into_iter()
                                 .map(|arg| GenericArgument::Type(type_fn(arg))),
                         );
+                        // turbofish is not retained here
+                        // it must be supplemented from outer context if necessary
                         PathArguments::AngleBracketed(AngleBracketedGenericArguments {
-                            colon2_token,
+                            colon2_token: None,
                             lt_token: Token![<](span.first()),
                             args,
                             gt_token: Token![>](span.first()),
@@ -220,6 +204,24 @@ impl<T: Clone> WGenericPath<T> {
         true
     }
 
+    /// Returns true if the path is relative and the segment idents match the given strings.
+    ///
+    /// Does not take generics into account.
+    pub fn matches_relative(&self, segments: &[&str]) -> bool {
+        if self.leading_colon.is_some() {
+            return false;
+        }
+        if self.segments.len() != segments.len() {
+            return false;
+        }
+        for (self_segment, other_segment) in self.segments.iter().zip(segments.iter()) {
+            if self_segment.ident.name() != *other_segment {
+                return false;
+            }
+        }
+        true
+    }
+
     pub fn remap<R: Clone>(self, remap_fn: &mut impl FnMut(T) -> R) -> WGenericPath<R> {
         let leading_colon = self.leading_colon;
         let segments = self
@@ -229,29 +231,6 @@ impl<T: Clone> WGenericPath<T> {
             .collect();
         WGenericPath {
             leading_colon,
-            segments,
-        }
-    }
-}
-
-impl WGenericPath<WTypeId> {
-    pub fn into_type_like(self) -> WTypePath {
-        // allow turbofish here
-        let mut segments = Vec::new();
-        for segment in self.segments {
-            let generics = if let Some(generics) = segment.generics {
-                Some(generics.arguments)
-            } else {
-                None
-            };
-            segments.push(WTypePathSegment {
-                ident: segment.ident,
-                generics,
-            });
-        }
-
-        WTypePath {
-            leading_colon: self.leading_colon,
             segments,
         }
     }

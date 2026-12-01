@@ -3,7 +3,7 @@ use union_find::{UnionBySize, UnionFind};
 
 use crate::{
     context::{c3_inference::WConstraint, WInferenceContext, WTypedContext},
-    wir::{WInferenceType, WType, WTypeId, WTypePath, WTypePathSegment},
+    wir::{WGenericPath, WGenericPathSegment, WInferenceType, WType, WTypeId},
     Error, ErrorType,
 };
 
@@ -177,10 +177,10 @@ fn join_types(
 }
 
 fn join_type_paths(
-    lhs: &WTypePath,
-    rhs: &WTypePath,
+    lhs: &WGenericPath<WTypeId>,
+    rhs: &WGenericPath<WTypeId>,
     unify: &mut Vec<(WTypeId, WTypeId)>,
-) -> Result<WTypePath, Error> {
+) -> Result<WGenericPath<WTypeId>, Error> {
     // the paths must be the same, join the generic types
 
     let span = lhs.clone().without_generics().span();
@@ -212,13 +212,13 @@ fn join_type_paths(
             }
         };
 
-        segments.push(WTypePathSegment {
+        segments.push(WGenericPathSegment {
             ident: lhs.ident.clone(),
             generics,
         });
     }
 
-    Ok(WTypePath {
+    Ok(WGenericPath {
         leading_colon: lhs.leading_colon,
         segments,
     })

@@ -7,7 +7,7 @@ use syn::{
     Lit, Token, Type, TypePath,
 };
 
-use crate::util::create_expr_ident;
+use crate::util::{create_expr_ident, fill_turbofish};
 
 use super::{IntoTypedSyn, WIdent};
 
@@ -89,11 +89,14 @@ impl<T, CF: IntoTypedSyn<T, Expr>> IntoTypedSyn<T, Expr> for WExpr<T, CF> {
 
                 let Type::Path(TypePath {
                     qself: None,
-                    path: struct_path,
+                    path: mut struct_path,
                 }) = type_fn(expr.ty)
                 else {
                     panic!("Struct expr type should be a path");
                 };
+
+                // the struct path is in expression context, add turbofish
+                fill_turbofish(&mut struct_path);
 
                 Expr::Struct(ExprStruct {
                     attrs: Vec::new(),

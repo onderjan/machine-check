@@ -1,6 +1,6 @@
-use std::fmt::{Debug, Write};
+use std::fmt::Debug;
 
-use crate::wir::{WIdent, WPath, WSpan};
+use crate::wir::{WGenericPath, WSpan};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WTypeId(usize);
@@ -13,18 +13,6 @@ impl WTypeId {
     pub fn index(&self) -> usize {
         self.0
     }
-}
-
-#[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WTypePathSegment {
-    pub ident: WIdent,
-    pub generics: Option<Vec<WTypeId>>,
-}
-
-#[derive(Clone, Hash, PartialEq, Eq)]
-pub struct WTypePath {
-    pub leading_colon: Option<WSpan>,
-    pub segments: Vec<WTypePathSegment>,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq, Debug)]
@@ -51,7 +39,7 @@ pub struct WGeneric {
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub enum WType {
-    Path(WTypePath),
+    Path(WGenericPath<WTypeId>),
     Reference(WTypeId, WSpan),
     Number(u32, WSpan),
     Generic(WGeneric),
@@ -61,55 +49,6 @@ pub enum WType {
 pub enum WInferenceType {
     Inferred(WType),
     Infer(WSpan),
-}
-
-impl WTypePath {
-    pub fn without_generics(self) -> WPath {
-        WPath {
-            leading_colon: self.leading_colon,
-            segments: self
-                .segments
-                .into_iter()
-                .map(|segment| segment.ident)
-                .collect(),
-        }
-    }
-
-    /// Returns true if the path is relative and the segment idents match the given strings.
-    ///
-    /// Does not take generics into account.
-    pub fn matches_relative(&self, segments: &[&str]) -> bool {
-        if self.leading_colon.is_some() {
-            return false;
-        }
-        if self.segments.len() != segments.len() {
-            return false;
-        }
-        for (self_segment, other_segment) in self.segments.iter().zip(segments.iter()) {
-            if self_segment.ident.name() != *other_segment {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// Returns true if the path is absolute and the segment idents match the given strings.
-    ///
-    /// Does not take generics into account.
-    pub fn matches_absolute(&self, segments: &[&str]) -> bool {
-        if self.leading_colon.is_none() {
-            return false;
-        }
-        if self.segments.len() != segments.len() {
-            return false;
-        }
-        for (self_segment, other_segment) in self.segments.iter().zip(segments.iter()) {
-            if self_segment.ident.name() != *other_segment {
-                return false;
-            }
-        }
-        true
-    }
 }
 
 impl WType {
@@ -135,44 +74,6 @@ impl WInferenceType {
             WInferenceType::Inferred(ty) => ty.span(),
             WInferenceType::Infer(span) => *span,
         }
-    }
-}
-
-impl Debug for WTypePathSegment {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Debug::fmt(&self.ident, f)?;
-        if let Some(generics) = &self.generics {
-            f.write_char('<')?;
-            let mut first = true;
-            for ty in generics {
-                if first {
-                    first = false;
-                } else {
-                    f.write_char(',')?;
-                }
-                Debug::fmt(&ty, f)?;
-            }
-            f.write_char('>')?;
-        }
-        Ok(())
-    }
-}
-
-impl Debug for WTypePath {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.leading_colon.is_some() {
-            f.write_str("::")?;
-        }
-        let mut first = true;
-        for segment in &self.segments {
-            if first {
-                first = false;
-            } else {
-                f.write_str("::")?;
-            }
-            Debug::fmt(&segment, f)?;
-        }
-        Ok(())
     }
 }
 

@@ -3,7 +3,7 @@ use std::fmt::Debug;
 use syn::{punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprLit, ExprPath, Lit, Type};
 
 use crate::{
-    util::{create_expr_ident, create_expr_path, path_matches_global_names},
+    util::{create_expr_ident, create_expr_path, fill_turbofish, path_matches_global_names},
     wir::{WGenericPath, WGenericPathSegment, WSpan},
 };
 
@@ -60,7 +60,9 @@ pub struct WMckBinary {
 
 impl<T: Clone> IntoTypedSyn<T, Expr> for WCall<T> {
     fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
-        let path = self.fn_path.into_typed_syn(&type_fn);
+        // the function path is in expression context, add turbofish
+        let mut fn_path = self.fn_path.into_typed_syn(&type_fn);
+        fill_turbofish(&mut fn_path);
 
         let mut args = Punctuated::from_iter(self.args.into_iter().map(|arg| match arg {
             WCallArg::Ident(ident) => create_expr_ident(ident.into()),
@@ -71,11 +73,11 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WCall<T> {
         }));
 
         // kludge CBound
-        if path_matches_global_names(&path, &["mck", "forward", "Bitvector", "new"]) {
+        if path_matches_global_names(&fn_path, &["mck", "forward", "Bitvector", "new"]) {
             args.push(create_expr_path(syn_path::path!(::mck::misc::CBound)));
         }
 
-        if path_matches_global_names(&path, &["mck", "forward", "Array", "new_filled"]) {
+        if path_matches_global_names(&fn_path, &["mck", "forward", "Array", "new_filled"]) {
             args.insert(0, create_expr_path(syn_path::path!(::mck::misc::CBound)));
         }
 
@@ -83,7 +85,7 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WCall<T> {
             attrs: Vec::new(),
             func: Box::new(Expr::Path(ExprPath {
                 attrs: vec![],
-                path,
+                path: fn_path,
                 qself: None,
             })),
             paren_token: Paren::default(),

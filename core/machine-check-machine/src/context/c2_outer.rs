@@ -12,8 +12,8 @@ use syn::{Item, ItemMod};
 
 use crate::{
     wir::{
-        WDefinitions, WFnId, WGeneric, WIdent, WInferenceType, WItemFn, WItemImpl, WPath, WSpan,
-        WType, WTypeId, WTypePath, WTypePathSegment, YBuild,
+        WDefinitions, WFnId, WGeneric, WGenericPath, WGenericPathSegment, WIdent, WInferenceType,
+        WItemFn, WItemImpl, WPath, WSpan, WType, WTypeId, YBuild,
     },
     Error, ErrorType, Errors,
 };
@@ -75,14 +75,14 @@ impl WOuterContext {
             vec![]
         };
 
-        self.new_known_type_id(WType::Path(WTypePath {
+        self.new_known_type_id(WType::Path(WGenericPath {
             leading_colon: Some(WSpan::call_site()),
             segments: vec![
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from("machine_check"), WSpan::call_site()),
                     generics: None,
                 },
-                WTypePathSegment {
+                WGenericPathSegment {
                     ident: WIdent::new(String::from(name), WSpan::call_site()),
                     generics: Some(generics),
                 },
@@ -91,9 +91,9 @@ impl WOuterContext {
     }
 
     pub fn new_bool(&mut self) -> WTypeId {
-        self.new_known_type_id(WType::Path(WTypePath {
+        self.new_known_type_id(WType::Path(WGenericPath {
             leading_colon: None,
-            segments: vec![WTypePathSegment {
+            segments: vec![WGenericPathSegment {
                 ident: WIdent::new(String::from("bool"), WSpan::call_site()),
                 generics: None,
             }],
