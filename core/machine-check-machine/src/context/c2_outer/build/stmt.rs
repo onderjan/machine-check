@@ -5,7 +5,7 @@ use syn::{
 };
 
 use crate::{
-    context::c2_outer::{build::FunctionScope, path::WPathContext},
+    context::{c2_outer::build::FunctionScope, lexical::WLexicalContext},
     util::{create_expr_ident, path_matches_global_names},
     wir::{
         WBlock, WIdent, WIfCondition, WIndexedIdent, WMacroableStmt, WNoIfPolarity,
@@ -98,7 +98,7 @@ impl<'a> super::FunctionFolder<'a> {
                 let ty = if let Pat::Type(pat_type) = pat {
                     let ty = self
                         .ctx
-                        .fold_partial_type(*pat_type.ty, &WPathContext::outside())?;
+                        .fold_partial_type(*pat_type.ty, &WLexicalContext::outside())?;
                     pat = *pat_type.pat;
                     ty
                 } else {

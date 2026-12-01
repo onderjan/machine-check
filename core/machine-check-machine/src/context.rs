@@ -4,6 +4,7 @@ mod c2_outer;
 mod c3_inference;
 mod c4_typed;
 mod c5_low;
+mod lexical;
 
 pub use c1_name::WNameContext;
 pub use c2_outer::WOuterContext;

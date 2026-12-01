@@ -1,71 +1,38 @@
-use indexmap::IndexMap;
 use syn::{
     AngleBracketedGenericArguments, Expr, GenericArgument, Lit, Path, PathArguments, Type, TypePath,
 };
 
 use crate::{
-    context::WOuterContext,
-    wir::{WGenericPath, WGenericPathSegment, WIdent, WPath, WSpan, WType, WTypeId},
+    context::{lexical::WLexicalContext, WOuterContext},
+    wir::{WGenericPath, WGenericPathSegment, WIdent, WSpan, WType, WTypeId},
     Error,
 };
-
-pub struct WPathContext {
-    self_ty: Option<WTypeId>,
-    base: Option<WPath>,
-    generic_types: IndexMap<WIdent, WTypeId>,
-}
-
-impl WPathContext {
-    pub fn outside() -> Self {
-        Self {
-            self_ty: None,
-            base: None,
-            generic_types: IndexMap::new(),
-        }
-    }
-
-    pub fn inside(self_ty: Option<WTypeId>) -> Self {
-        Self {
-            self_ty,
-            base: None,
-            generic_types: IndexMap::new(),
-        }
-    }
-
-    pub fn add_base(&mut self, base: WPath) {
-        self.base = Some(base);
-    }
-
-    pub fn add_generic_type(&mut self, ident: WIdent, ty: WTypeId) {
-        self.generic_types.insert(ident, ty);
-    }
-}
 
 impl WOuterContext {
     pub fn fold_partial_type(
         &mut self,
         ty: Type,
-        path_context: &WPathContext,
+        lexical_context: &WLexicalContext,
     ) -> Result<WTypeId, Error> {
         let ty_span = WSpan::from_syn(&ty);
         match ty {
             Type::Path(type_path) => {
-                let mut type_path = self.fold_type_path(type_path, path_context)?;
+                let mut type_path = self.fold_type_path(type_path, lexical_context)?;
                 if type_path.leading_colon.is_none() && type_path.segments.len() == 1 {
                     let ident = &type_path.segments[0].ident;
-                    if let Some(generic_ty) = path_context.generic_types.get(ident) {
+                    if let Some(generic_ty) = lexical_context.generic_types.get(ident) {
                         return Ok(*generic_ty);
                     }
                 }
 
-                if let Some(self_ty) = path_context.self_ty {
+                if let Some(self_ty) = lexical_context.self_ty {
                     if type_path.matches_relative(&["Self"]) {
                         return Ok(self_ty);
                     }
                 }
 
                 if type_path.leading_colon.is_none() {
-                    if let Some(base) = &path_context.base {
+                    if let Some(base) = &lexical_context.base {
                         type_path.leading_colon = base.leading_colon;
                         let mut segments: Vec<_> = base
                             .segments
@@ -96,7 +63,7 @@ impl WOuterContext {
                         ty_span,
                     ));
                 }
-                let inner = self.fold_partial_type(*type_reference.elem, path_context)?;
+                let inner = self.fold_partial_type(*type_reference.elem, lexical_context)?;
                 Ok(self.new_known_type_id(WType::Reference(inner, span)))
             }
             _ => Err(Error::unsupported_construct("Type", ty_span)),
@@ -106,7 +73,7 @@ impl WOuterContext {
     pub fn fold_type_path(
         &mut self,
         type_path: TypePath,
-        path_context: &WPathContext,
+        lexical_context: &WLexicalContext,
     ) -> Result<WGenericPath<WTypeId>, Error> {
         if let Some(qself) = type_path.qself {
             return Err(Error::unsupported_construct(
@@ -115,13 +82,13 @@ impl WOuterContext {
             ));
         }
 
-        self.fold_partial_path(type_path.path, path_context)
+        self.fold_partial_path(type_path.path, lexical_context)
     }
 
     pub fn fold_partial_path(
         &mut self,
         path: Path,
-        path_context: &WPathContext,
+        lexical_context: &WLexicalContext,
     ) -> Result<WGenericPath<WTypeId>, Error> {
         let leading_colon = path.leading_colon.map(|c| WSpan::from_syn(&c));
         let mut segments = Vec::new();
@@ -136,7 +103,7 @@ impl WOuterContext {
             let generics = match segment.arguments {
                 PathArguments::None => None,
                 PathArguments::AngleBracketed(arguments) => {
-                    Some(self.fold_partial_path_arguments(arguments, path_context)?)
+                    Some(self.fold_partial_path_arguments(arguments, lexical_context)?)
                 }
                 PathArguments::Parenthesized(parenthesized) => {
                     return Err(Error::unsupported_construct(
@@ -161,7 +128,7 @@ impl WOuterContext {
     fn fold_partial_path_arguments(
         &mut self,
         generics: AngleBracketedGenericArguments,
-        path_context: &WPathContext,
+        lexical_context: &WLexicalContext,
     ) -> Result<Vec<WTypeId>, Error> {
         let mut arguments: Vec<WTypeId> = Vec::new();
         for argument in generics.args {
@@ -197,7 +164,7 @@ impl WOuterContext {
                 GenericArgument::Type(Type::Infer(infer)) => {
                     self.new_wildcard_id(WSpan::from_syn(&infer))
                 }
-                GenericArgument::Type(ty) => self.fold_partial_type(ty, path_context)?,
+                GenericArgument::Type(ty) => self.fold_partial_type(ty, lexical_context)?,
                 _ => {
                     return Err(Error::unsupported_construct(
                         "Type of generic argument",

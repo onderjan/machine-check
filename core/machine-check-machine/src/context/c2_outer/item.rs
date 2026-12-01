@@ -6,10 +6,7 @@ use syn::{
 };
 
 use crate::{
-    context::{
-        c2_outer::{attribute::AttributeDisallower, path::WPathContext},
-        WOuterContext,
-    },
+    context::{c2_outer::attribute::AttributeDisallower, lexical::WLexicalContext, WOuterContext},
     util::{create_path_from_ident, create_type_path, path_matches_global_names},
     wir::{
         WField, WGeneric, WGenericKind, WGenericLocation, WIdent, WImplItemType, WInferenceType,
@@ -151,7 +148,7 @@ impl WOuterContext {
 
                         for parsed_path in parsed {
                             derives.push(
-                                self.fold_partial_path(parsed_path, &WPathContext::outside())?,
+                                self.fold_partial_path(parsed_path, &WLexicalContext::outside())?,
                             );
                         }
                         allowed = true;
@@ -218,7 +215,7 @@ impl WOuterContext {
             let visibility = Self::fold_visibility(field.vis)?;
             let field_ident = WIdent::from_syn_ident(field_ident);
             let field = self
-                .fold_partial_type(field.ty, &WPathContext::outside())
+                .fold_partial_type(field.ty, &WLexicalContext::outside())
                 .map(|ty| (field_ident, WField { visibility, ty }));
 
             fields.push(field);
@@ -330,13 +327,13 @@ impl WOuterContext {
 
         let mut errors = Vec::new();
 
-        let mut path_context = WPathContext::outside();
+        let mut lexical_context = WLexicalContext::outside();
         for (ident, ty) in &generics {
-            path_context.add_generic_type(ident.clone(), *ty);
+            lexical_context.add_generic_type(ident.clone(), *ty);
         }
-        path_context.add_base(base);
+        lexical_context.add_base(base);
 
-        let self_ty = self.fold_partial_type(*item.self_ty.clone(), &path_context)?;
+        let self_ty = self.fold_partial_type(*item.self_ty.clone(), &lexical_context)?;
 
         let WInferenceType::Inferred(WType::Path(self_ty_path)) =
             self.types[self_ty.index()].clone()
@@ -405,7 +402,7 @@ impl WOuterContext {
         Ok(WImplItemType {
             visibility,
             left_ident: WIdent::from_syn_ident(impl_item.ident),
-            right_path: self.fold_partial_path(ty.path, &WPathContext::outside())?,
+            right_path: self.fold_partial_path(ty.path, &WLexicalContext::outside())?,
         })
     }
 

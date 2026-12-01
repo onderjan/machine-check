@@ -2,7 +2,7 @@ use indexmap::IndexMap;
 use syn::{Expr, Type};
 
 use crate::{
-    context::{c2_outer::path::WPathContext, WInferenceContext, WOuterContext},
+    context::{lexical::WLexicalContext, WInferenceContext, WOuterContext},
     util::IdentCreator,
     wir::{
         WFnArg, WGenericPath, WIdent, WItemFn, WItemFnBody, WOptItemFnBody, WSpan, WTacLocal,
@@ -156,7 +156,7 @@ impl FunctionFolder<'_> {
 
         let path = self
             .ctx
-            .fold_partial_path(expr_path.path, &WPathContext::outside())?;
+            .fold_partial_path(expr_path.path, &WLexicalContext::outside())?;
         let mut segments_iter = path.segments.into_iter();
         if path.leading_colon.is_none() {
             if let Some(first) = segments_iter.next() {

@@ -2,10 +2,7 @@ use proc_macro2::Span;
 use syn::{visit::Visit, FnArg, Generics, Ident, ImplItemFn, ItemFn, Pat, Signature, TraitItemFn};
 
 use crate::{
-    context::{
-        c2_outer::{attribute::AttributeDisallower, path::WPathContext},
-        WOuterContext,
-    },
+    context::{c2_outer::attribute::AttributeDisallower, lexical::WLexicalContext, WOuterContext},
     wir::{
         WFnArg, WFnSignature, WGeneric, WGenericKind, WGenericLocation, WIdent, WItemFn,
         WOptSynBlock, WSpan, WTraitItemFn, WTypeId, YBuild,
@@ -143,7 +140,7 @@ impl WOuterContext {
                 )))
             }
             syn::ReturnType::Type(_rarrow, ty) => {
-                self.fold_partial_type(*ty, &WPathContext::inside(self_ty))?
+                self.fold_partial_type(*ty, &WLexicalContext::inside(self_ty))?
             }
         };
         Ok(WFnSignature {
@@ -210,7 +207,7 @@ impl WOuterContext {
                 };
 
                 let original_ident = WIdent::from_syn_ident(pat_ident.ident);
-                let ty = self.fold_partial_type(*pat_type.ty, &WPathContext::inside(self_ty))?;
+                let ty = self.fold_partial_type(*pat_type.ty, &WLexicalContext::inside(self_ty))?;
 
                 WFnArg {
                     ident: original_ident,
