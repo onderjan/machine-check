@@ -174,8 +174,7 @@ impl super::WInferenceContext {
                         // constrain the inputs to be of the same type
                         self.add_eq_constraint(fn_index, a_ty, b_ty);
                         // constrain the output to be a Boolean
-                        let bool_ty = self.new_bool();
-                        self.add_eq_constraint(fn_index, left_ty, bool_ty);
+                        self.add_eq_constraint(fn_index, left_ty, self.boolean_type_id);
                     }
                     IrStdBinaryOp::BitAnd
                     | IrStdBinaryOp::BitOr

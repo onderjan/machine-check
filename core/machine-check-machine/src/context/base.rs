@@ -1,6 +1,19 @@
 use syn::{parse_quote, Item};
 
 pub fn base_items() -> Vec<Item> {
+    let core: Item = parse_quote!(
+        pub mod core {
+            pub mod primitive {
+                #[machine_check_internal]
+                pub struct u64 {}
+                #[machine_check_internal]
+                pub struct i64 {}
+                #[machine_check_internal]
+                pub struct bool {}
+            }
+        }
+    );
+
     // TODO: Clone: Sized
     let std: Item = parse_quote!(
         pub mod std {
@@ -50,5 +63,5 @@ pub fn base_items() -> Vec<Item> {
         }
     );
 
-    vec![std, machine_check]
+    vec![core, std, machine_check]
 }

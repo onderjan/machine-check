@@ -2,10 +2,7 @@ use std::fmt::Debug;
 
 use union_find::{QuickUnionUf, UnionBySize, UnionFind};
 
-use crate::wir::{
-    WDefinitions, WGenericPath, WGenericPathSegment, WIdent, WInferenceType, WSpan, WStmtAssign,
-    WType, WTypeId, YTac,
-};
+use crate::wir::{WDefinitions, WInferenceType, WStmtAssign, WType, WTypeId, YTac};
 
 mod constraints;
 mod infer;
@@ -77,16 +74,5 @@ impl WInferenceContext {
     fn add_assignment_constraint(&mut self, fn_index: usize, stmt: &WStmtAssign<YTac>) {
         let constraints = &mut self.fn_constraints[fn_index];
         constraints.noneq.push(WConstraint::Assign(stmt.clone()));
-    }
-
-    fn new_bool(&mut self) -> WTypeId {
-        let ty = WType::Path(WGenericPath {
-            leading_colon: None,
-            segments: vec![WGenericPathSegment {
-                ident: WIdent::new(String::from("bool"), WSpan::call_site()),
-                generics: None,
-            }],
-        });
-        self.known_type_id(ty)
     }
 }

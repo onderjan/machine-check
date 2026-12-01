@@ -83,7 +83,7 @@ impl WTypedContext {
                     }
                 }
 
-                if path.matches_relative(&["bool"]) {
+                if path.matches_absolute(&["core", "primitive", "bool"]) {
                     return Ok(IGeneralType::Normal(IType {
                         reference: IrReference::None,
                         inner: IElementaryType::Boolean,

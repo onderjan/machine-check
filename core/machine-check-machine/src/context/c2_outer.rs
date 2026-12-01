@@ -92,12 +92,23 @@ impl WOuterContext {
     }
 
     pub fn new_bool(&mut self) -> WTypeId {
+        let span = WSpan::call_site();
         self.new_known_type_id(WType::Path(WGenericPath {
-            leading_colon: None,
-            segments: vec![WGenericPathSegment {
-                ident: WIdent::new(String::from("bool"), WSpan::call_site()),
-                generics: None,
-            }],
+            leading_colon: Some(span),
+            segments: vec![
+                WGenericPathSegment {
+                    ident: WIdent::new(String::from("core"), span),
+                    generics: None,
+                },
+                WGenericPathSegment {
+                    ident: WIdent::new(String::from("primitive"), span),
+                    generics: None,
+                },
+                WGenericPathSegment {
+                    ident: WIdent::new(String::from("bool"), span),
+                    generics: None,
+                },
+            ],
         }))
     }
 

@@ -18,15 +18,36 @@ impl WOuterContext {
         match ty {
             Type::Path(type_path) => {
                 let mut type_path = self.fold_type_path(type_path, lexical_context)?;
-                if type_path.leading_colon.is_none() && type_path.segments.len() == 1 {
-                    let ident = &type_path.segments[0].ident;
-                    if let Some(generic_ty) = lexical_context.generic_types().get(ident) {
+                if let Some(type_ident) = type_path.get_ident() {
+                    // look at generic type idents
+                    if let Some(generic_ty) = lexical_context.generic_types().get(type_ident) {
+                        // return the corresponding generic type
                         return Ok(*generic_ty);
+                    }
+                    // look at primitive idents
+                    // TODO: look up user types first
+                    if matches!(type_ident.name(), "u64" | "i64" | "bool") {
+                        // return the corresponding primitive in ::core::primitive
+                        let span = type_ident.span();
+                        let type_path = type_path.with_base(&WGenericPath {
+                            leading_colon: Some(span),
+                            segments: vec![
+                                WGenericPathSegment {
+                                    ident: WIdent::new(String::from("core"), span),
+                                    generics: None,
+                                },
+                                WGenericPathSegment {
+                                    ident: WIdent::new(String::from("primitive"), span),
+                                    generics: None,
+                                },
+                            ],
+                        });
+                        return Ok(self.new_known_type_id(WType::Path(type_path)));
                     }
                 }
 
-                if let Some(self_ty) = lexical_context.self_ty() {
-                    if type_path.matches_relative(&["Self"]) {
+                if type_path.matches_relative(&["Self"]) {
+                    if let Some(self_ty) = lexical_context.self_ty() {
                         return Ok(self_ty);
                     }
                 }
