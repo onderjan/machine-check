@@ -48,6 +48,7 @@ pub enum WType {
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub enum WInferenceType {
     Inferred(WType),
+    IntLiteral(WSpan),
     Infer(WSpan),
 }
 
@@ -73,6 +74,7 @@ impl WInferenceType {
         match self {
             WInferenceType::Inferred(ty) => ty.span(),
             WInferenceType::Infer(span) => *span,
+            WInferenceType::IntLiteral(span) => *span,
         }
     }
 }
@@ -97,6 +99,9 @@ impl Debug for WInferenceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Inferred(ty) => Debug::fmt(&ty, f),
+            Self::IntLiteral(_span) => {
+                write!(f, "(integer)")
+            }
             Self::Infer(_span) => write!(f, "_"),
         }
     }

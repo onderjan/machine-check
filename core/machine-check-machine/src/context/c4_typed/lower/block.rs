@@ -1,14 +1,15 @@
-use machine_check_common::ir_common::IrMckBinaryOp;
+use machine_check_common::{ir_common::IrMckBinaryOp, Signedness};
 
 use crate::{
     context::c4_typed::lower::create_panic_call,
     wir::{
-        WBlock, WExpr, WExprHighCall, WExprLowCall, WIfCondition, WIndexedExpr, WIndexedIdent,
-        WMacroableStmt, WMckBinary, WNoIfPolarity, WSpan, WStmt, WStmtAssign, WStmtIf, WTypeId,
-        YLowered, YTac,
+        WBlock, WExpr, WExprHighCall, WExprLit, WExprLowCall, WIdent, WIfCondition, WIndexedExpr,
+        WIndexedIdent, WMacroableStmt, WMckBinary, WMckNew, WNoIfPolarity, WSpan, WStmt,
+        WStmtAssign, WStmtIf, WTypeId, YLowered, YTac,
     },
-    Errors,
+    Error, Errors,
 };
+use mck::{concr::ConcreteBitvector, misc::RBound};
 
 impl super::FnLowerer<'_> {
     pub fn lower_block(&mut self, block: WBlock<YTac>) -> Result<WBlock<YLowered>, Errors> {
@@ -24,7 +25,7 @@ impl super::FnLowerer<'_> {
                     let WIndexedExpr::NonIndexed(right) = stmt.right else {
                         todo!("Indexed expr");
                     };
-                    match self.lower_expr(right) {
+                    match self.lower_expr(&left, right) {
                         Ok(right) => stmts.push(WStmt::Assign(WStmtAssign { left, right })),
                         Err(err) => errors.push(err),
                     }
@@ -66,6 +67,7 @@ impl super::FnLowerer<'_> {
 
     fn lower_expr(
         &self,
+        left: &WIdent,
         expr: WExpr<WTypeId, WExprHighCall<WTypeId>>,
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Errors> {
         match expr {
@@ -74,7 +76,67 @@ impl super::FnLowerer<'_> {
             WExpr::Field(expr_field) => Ok(WExpr::Field(expr_field)),
             WExpr::Struct(expr_struct) => Ok(WExpr::Struct(expr_struct)),
             WExpr::Reference(expr_reference) => Ok(WExpr::Reference(expr_reference)),
-            WExpr::Lit(expr_lit) => Ok(WExpr::Lit(expr_lit)),
+            WExpr::Lit(expr_lit) => Ok(self.lower_expr_lit(left, expr_lit)?),
+        }
+    }
+
+    fn lower_expr_lit(
+        &self,
+        left: &WIdent,
+        expr_lit: WExprLit,
+    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+        match &expr_lit.lit {
+            syn::Lit::Int(lit_int) => {
+                let signedness = self
+                    .signedness(left)
+                    .expect("Should know signedness for integer literal");
+
+                // replace with a 64-bit bitvector new
+                let Some(result) = lit_int.base10_parse::<u64>().ok().and_then(|value| {
+                    if expr_lit.negated {
+                        if !matches!(signedness, Signedness::Signed) {
+                            return Some(Err(Error::new(
+                                crate::ErrorType::IllegalConstruct(String::from(
+                                    "Negation of unsigned literal",
+                                )),
+                                WSpan::from_syn(&expr_lit.lit),
+                            )));
+                        }
+                        // check range
+                        if value <= i64::MIN.unsigned_abs() {
+                            Some(Ok(value.wrapping_neg()))
+                        } else {
+                            None
+                        }
+                    } else {
+                        if matches!(signedness, Signedness::Signed) {
+                            // check range
+                            if value <= i64::MAX.unsigned_abs() {
+                                Some(Ok(value))
+                            } else {
+                                None
+                            }
+                        } else {
+                            // already within 64 bits
+                            Some(Ok(value))
+                        }
+                    }
+                }) else {
+                    return Err(Error::unsupported_syn_construct(
+                        "Large integer literal",
+                        &lit_int,
+                    ));
+                };
+                let value = result?;
+
+                Ok(WExpr::Call(WExprLowCall::MckNew(WMckNew::Bitvector(
+                    ConcreteBitvector::new(value, RBound::new(64)),
+                ))))
+            }
+            _ => {
+                // TODO: process Boolean literals
+                panic!("Cannot process literal {:?}", expr_lit.lit)
+            }
         }
     }
 

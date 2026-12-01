@@ -1,5 +1,5 @@
 use indexmap::{IndexMap, IndexSet};
-use machine_check_common::iir::ty::ITypeId;
+use machine_check_common::{iir::ty::ITypeId, Signedness};
 
 use super::WTypedContext;
 use crate::{
@@ -7,7 +7,7 @@ use crate::{
     util::IdentCreator,
     wir::{
         WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WItemFn, WItemFnBody,
-        WMckNew, WStmt, WStmtAssign, WTacLocal, WTypeId, YLowered, YSsa, YTac,
+        WMckNew, WStmt, WStmtAssign, WTacLocal, WType, WTypeId, YLowered, YSsa, YTac,
     },
     Errors,
 };
@@ -233,6 +233,45 @@ struct FnLowerer<'a> {
     panic_ident: WIdent,
     zero_bitvec_ident: WIdent,
     boolean_ty: WTypeId,
+}
+
+impl FnLowerer<'_> {
+    fn signedness(&self, ident: &WIdent) -> Option<Signedness> {
+        let ty = self.local_types.get(ident);
+        let Some(ty) = ty else {
+            // type is not in local ident types, do not determine signedness
+            return None;
+        };
+        let ty = self.ctx.wir_type(*ty);
+        self.type_signedness(&ty)
+    }
+
+    fn type_signedness(&self, ty: &WType) -> Option<Signedness> {
+        match ty {
+            WType::Path(path) => {
+                if path.matches_absolute(&["machine_check", "Unsigned"])
+                    || path.matches_absolute(&["core", "primitive", "u64"])
+                {
+                    return Some(Signedness::Unsigned);
+                }
+                if path.matches_absolute(&["machine_check", "Signed"])
+                    || path.matches_absolute(&["core", "primitive", "i64"])
+                {
+                    return Some(Signedness::Signed);
+                }
+                if path.matches_absolute(&["machine_check", "Bitvector"]) {
+                    return Some(Signedness::None);
+                }
+                None
+            }
+            WType::Reference(inner, _span) => {
+                let inner = self.ctx.wir_type(*inner);
+                self.type_signedness(&inner)
+            }
+            WType::Number(_num, _span) => None,
+            WType::Generic(_generic) => None,
+        }
+    }
 }
 
 fn create_panic_call(val: u64) -> WExpr<WTypeId, WExprLowCall<WTypeId>> {

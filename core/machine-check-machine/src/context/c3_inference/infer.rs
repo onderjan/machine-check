@@ -123,11 +123,8 @@ impl WInferenceContext {
         for ty in self.types {
             let span = ty.span();
 
-            let ty = match ty {
-                WInferenceType::Inferred(ty) => ty,
-                WInferenceType::Infer(_span) => {
-                    return Err(Error::new(ErrorType::InferenceFailure, span));
-                }
+            let WInferenceType::Inferred(ty) = ty else {
+                return Err(Error::new(ErrorType::InferenceFailure, span));
             };
             types.push(ty);
         }
@@ -172,6 +169,25 @@ fn join_types(
                 _ => return Err(Error::new(ErrorType::InferenceFailure, span)),
             };
             Ok(WInferenceType::Inferred(result))
+        }
+        (WInferenceType::Inferred(ty), WInferenceType::IntLiteral(_))
+        | (WInferenceType::IntLiteral(_), WInferenceType::Inferred(ty)) => {
+            // the type must be either signed or unsigned int
+            let WType::Path(path) = ty else {
+                return Err(Error::new(ErrorType::InferenceFailure, span));
+            };
+
+            let signed_int = path.matches_absolute(&["core", "primitive", "i64"]);
+            let unsigned_int = path.matches_absolute(&["core", "primitive", "u64"]);
+
+            if signed_int || unsigned_int {
+                Ok(WInferenceType::Inferred(ty.clone()))
+            } else {
+                Err(Error::new(ErrorType::InferenceFailure, span))
+            }
+        }
+        (WInferenceType::IntLiteral(_), WInferenceType::IntLiteral(_)) => {
+            Ok(WInferenceType::IntLiteral(span))
         }
     }
 }

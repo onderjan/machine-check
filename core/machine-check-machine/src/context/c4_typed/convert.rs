@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::context::WTypedContext;
 use crate::wir::WItemFn;
 use crate::wir::{
-    WBlock, WCallArg, WExpr, WExprLowCall, WFnSignature, WIdent, WItemFnBody, WMckNew, WPhi,
-    WPhiTaken, WSsaLocal, WStmt, WStmtAssign, WStmtIf, WTypeId, YLowered, YSsa,
+    WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WItemFnBody, WMckNew, WPhi, WPhiTaken,
+    WSsaLocal, WStmt, WStmtAssign, WStmtIf, WTypeId, YLowered, YSsa,
 };
 use crate::{Error, ErrorType, Errors};
 
@@ -297,7 +297,7 @@ impl LocalVisitor<'_> {
                 }
             }
             WExpr::Lit(_) => {
-                // no idents, do nothing
+                // no ident to process
             }
         }
     }
@@ -306,12 +306,7 @@ impl LocalVisitor<'_> {
         match expr {
             WExprLowCall::Call(call) => {
                 for arg in &mut call.args {
-                    match arg {
-                        WCallArg::Ident(ident) => self.process_ident(ident),
-                        WCallArg::Literal(_) => {
-                            // do nothing
-                        }
-                    }
+                    self.process_ident(arg)
                 }
             }
             WExprLowCall::MckNew(call) => match call {

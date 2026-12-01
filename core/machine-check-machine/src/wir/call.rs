@@ -1,6 +1,6 @@
 use machine_check_common::ir_common::{IrMckBinaryOp, IrMckUnaryOp, IrStdBinaryOp, IrStdUnaryOp};
 use std::fmt::Debug;
-use syn::{punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprLit, ExprPath, Lit, Type};
+use syn::{punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprPath, Type};
 
 use crate::{
     util::{create_expr_ident, create_expr_path, fill_turbofish, path_matches_global_names},
@@ -16,13 +16,7 @@ pub use low::*;
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WCall<T: Clone> {
     pub fn_path: WGenericPath<T>,
-    pub args: Vec<WCallArg>,
-}
-
-#[derive(Clone, Hash, PartialEq, Eq)]
-pub enum WCallArg {
-    Ident(WIdent),
-    Literal(Lit),
+    pub args: Vec<WIdent>,
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -64,13 +58,11 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WCall<T> {
         let mut fn_path = self.fn_path.into_typed_syn(&type_fn);
         fill_turbofish(&mut fn_path);
 
-        let mut args = Punctuated::from_iter(self.args.into_iter().map(|arg| match arg {
-            WCallArg::Ident(ident) => create_expr_ident(ident.into()),
-            WCallArg::Literal(lit) => Expr::Lit(ExprLit {
-                attrs: Vec::new(),
-                lit,
-            }),
-        }));
+        let mut args = Punctuated::from_iter(
+            self.args
+                .into_iter()
+                .map(|ident| create_expr_ident(ident.into())),
+        );
 
         // kludge CBound
         if path_matches_global_names(&fn_path, &["mck", "forward", "Bitvector", "new"]) {
@@ -118,26 +110,14 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WExprHighCall<T> {
             WExprHighCall::Call(call) => return call.into_typed_syn(type_fn),
             WExprHighCall::StdUnary(call) => {
                 let operation = call.op.to_string();
-                (operation, vec![WCallArg::Ident(call.operand)])
+                (operation, vec![call.operand])
             }
             WExprHighCall::StdBinary(call) => {
                 let operation = call.op.to_string();
-                (
-                    operation,
-                    vec![WCallArg::Ident(call.a), WCallArg::Ident(call.b)],
-                )
+                (operation, vec![call.a, call.b])
             }
         };
         let fn_path = construct_call_fn_path(fn_operand);
         WCall { fn_path, args }.into_typed_syn(type_fn)
-    }
-}
-
-impl Debug for WCallArg {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Ident(ident) => ident.fmt(f),
-            Self::Literal(lit) => write!(f, "{:?}", lit),
-        }
     }
 }

@@ -2,13 +2,11 @@ use machine_check_common::{
     ir_common::{IrMckBinaryOp, IrMckUnaryOp, IrStdBinaryOp, IrStdUnaryOp, IrTypeArray},
     Signedness,
 };
-use mck::{concr::ConcreteBitvector, misc::RBound};
-use syn::Lit;
 
 use crate::{
     wir::{
-        WCall, WCallArg, WExpr, WExprHighCall, WExprLowCall, WIdent, WMckBinary, WMckExt, WMckNew,
-        WMckUnary, WStdBinary, WStdUnary, WType, WTypeId,
+        WCall, WExpr, WExprHighCall, WExprLowCall, WMckBinary, WMckExt, WMckNew, WMckUnary,
+        WStdBinary, WStdUnary, WType, WTypeId,
     },
     Error, ErrorType,
 };
@@ -29,27 +27,26 @@ impl super::FnLowerer<'_> {
         &self,
         call: WCall<WTypeId>,
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
-        if (call
+        let is_bitvector_new =
+            call.fn_path
+                .matches_absolute(&["machine_check", "Bitvector", "new"]);
+        let is_unsigned_new = call
             .fn_path
-            .matches_absolute(&["machine_check", "Bitvector", "new"])
-            || call
-                .fn_path
-                .matches_absolute(&["machine_check", "Unsigned", "new"]))
-            && call.args.len() == 1
-        {
+            .matches_absolute(&["machine_check", "Unsigned", "new"]);
+        let is_signed_new = call
+            .fn_path
+            .matches_absolute(&["machine_check", "Signed", "new"]);
+
+        if (is_bitvector_new || is_unsigned_new || is_signed_new) && call.args.len() == 1 {
             if let Some(generics) = &call.fn_path.segments[1].generics {
                 if generics.len() == 1 {
-                    if let WCallArg::Literal(Lit::Int(lit_int)) = &call.args[0] {
-                        if let Ok(value) = lit_int.base10_parse() {
-                            let arg = generics[0];
-                            if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
-                                let bound = RBound::new(width);
-                                let bitvector = ConcreteBitvector::new(value, bound);
-                                return Ok(WExpr::Call(WExprLowCall::MckNew(WMckNew::Bitvector(
-                                    bitvector,
-                                ))));
-                            }
-                        }
+                    if let WType::Number(width, _span) = self.ctx.wir_type(generics[0]) {
+                        // just make into an extension of what will be in the integer argument
+                        return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
+                            signed: is_signed_new,
+                            width,
+                            from: call.args[0].clone(),
+                        })));
                     }
                 }
             }
@@ -60,9 +57,7 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["machine_check", "BitvectorArray", "new_filled"])
             && call.args.len() == 1
         {
-            if let (WCallArg::Ident(arg), Some(generics)) =
-                (&call.args[0], &call.fn_path.segments[1].generics)
-            {
+            if let Some(generics) = &call.fn_path.segments[1].generics {
                 if generics.len() == 2 {
                     let index_width_ty = &generics[0];
                     let element_width_ty = &generics[1];
@@ -92,7 +87,7 @@ impl super::FnLowerer<'_> {
                     };
                     return Ok(WExpr::Call(WExprLowCall::MckNew(WMckNew::BitvectorArray(
                         array,
-                        arg.clone(),
+                        call.args[0].clone(),
                     ))));
                 }
             }
@@ -103,11 +98,9 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["std", "convert", "Into", "into"])
             && call.args.len() == 1
         {
-            if let WCallArg::Ident(ident) = &call.args[0] {
-                // TODO: check types
-                // just make into move
-                return Ok(WExpr::Move(ident.clone()));
-            }
+            // TODO: check types
+            // just make into move
+            return Ok(WExpr::Move(call.args[0].clone()));
         }
 
         if call
@@ -115,44 +108,43 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["machine_check", "Ext", "ext"])
             && call.args.len() == 1
         {
-            if let WCallArg::Ident(inner) = &call.args[0] {
-                let inner_ty = self
-                    .local_types
-                    .get(inner)
-                    .expect("Ext arg should have local type");
-                let inner_ty = self.ctx.wir_type(*inner_ty);
-                let mut signed = None;
-                match inner_ty {
-                    WType::Path(path) => {
-                        if path.matches_absolute(&["machine_check", "Unsigned"]) {
-                            signed = Some(false);
-                        } else if path.matches_absolute(&["machine_check", "Signed"]) {
-                            signed = Some(true);
-                        }
-                    }
-                    _ => todo!("Non-path ext type"),
-                }
-                let Some(signed) = signed else {
-                    panic!("Signedness not estabilished for extension");
-                };
-
-                if let Some(generics) = &call.fn_path.segments[1].generics {
-                    if generics.len() == 1 {
-                        let arg = generics[0];
-                        if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
-                            return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
-                                signed,
-                                width,
-                                from: inner.clone(),
-                            })));
-                        }
+            let inner = &call.args[0];
+            let inner_ty = self
+                .local_types
+                .get(inner)
+                .expect("Ext arg should have local type");
+            let inner_ty = self.ctx.wir_type(*inner_ty);
+            let mut signed = None;
+            match inner_ty {
+                WType::Path(path) => {
+                    if path.matches_absolute(&["machine_check", "Unsigned"]) {
+                        signed = Some(false);
+                    } else if path.matches_absolute(&["machine_check", "Signed"]) {
+                        signed = Some(true);
                     }
                 }
-
-                // TODO: check types
-                // just make into move
-                return Ok(WExpr::Move(inner.clone()));
+                _ => todo!("Non-path ext type"),
             }
+            let Some(signed) = signed else {
+                panic!("Signedness not estabilished for extension");
+            };
+
+            if let Some(generics) = &call.fn_path.segments[1].generics {
+                if generics.len() == 1 {
+                    let arg = generics[0];
+                    if let WType::Number(width, _span) = self.ctx.wir_type(arg) {
+                        return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
+                            signed,
+                            width,
+                            from: inner.clone(),
+                        })));
+                    }
+                }
+            }
+
+            // TODO: check types
+            // just make into move
+            return Ok(WExpr::Move(inner.clone()));
         }
 
         if call
@@ -160,10 +152,7 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["std", "clone", "Clone", "clone"])
             && call.args.len() == 1
         {
-            let WCallArg::Ident(ident) = &call.args[0] else {
-                panic!("Non-ident clone");
-            };
-            let call = WExprLowCall::StdClone(ident.clone());
+            let call = WExprLowCall::StdClone(call.args[0].clone());
             return Ok(WExpr::Call(call));
         }
 
@@ -298,38 +287,5 @@ impl super::FnLowerer<'_> {
             a: left_arg,
             b: right_arg,
         })
-    }
-
-    fn signedness(&self, ident: &WIdent) -> Option<Signedness> {
-        let ty = self.local_types.get(ident);
-        let Some(ty) = ty else {
-            // type is not in local ident types, do not determine signedness
-            return None;
-        };
-        let ty = self.ctx.wir_type(*ty);
-        self.type_signedness(&ty)
-    }
-
-    fn type_signedness(&self, ty: &WType) -> Option<Signedness> {
-        match ty {
-            WType::Path(path) => {
-                if path.matches_absolute(&["machine_check", "Unsigned"]) {
-                    return Some(Signedness::Unsigned);
-                }
-                if path.matches_absolute(&["machine_check", "Signed"]) {
-                    return Some(Signedness::Signed);
-                }
-                if path.matches_absolute(&["machine_check", "Bitvector"]) {
-                    return Some(Signedness::None);
-                }
-                None
-            }
-            WType::Reference(inner, _span) => {
-                let inner = self.ctx.wir_type(*inner);
-                self.type_signedness(&inner)
-            }
-            WType::Number(_num, _span) => None,
-            WType::Generic(_generic) => None,
-        }
     }
 }

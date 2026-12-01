@@ -11,10 +11,9 @@ use crate::{
     context::{c2_outer::build::FunctionFolder, lexical::WLexicalContext},
     util::{create_expr_call, create_expr_ident, create_expr_path, ArgType},
     wir::{
-        WArrayBaseExpr, WBlock, WCall, WCallArg, WExpr, WExprField, WExprHighCall, WExprLit,
-        WExprReference, WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent,
-        WMacroableStmt, WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType,
-        WTypeId, YTac,
+        WArrayBaseExpr, WBlock, WCall, WExpr, WExprField, WExprHighCall, WExprLit, WExprReference,
+        WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent, WMacroableStmt,
+        WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType, WTypeId, YTac,
     },
     Error, ErrorType,
 };
@@ -170,7 +169,7 @@ impl RightExprFolder<'_, '_, '_> {
 
         let mut args = Vec::new();
         for arg in expr_call.args {
-            args.push(self.force_call_arg(arg)?);
+            args.push(self.force_ident(arg)?);
         }
 
         Ok(WExprHighCall::Call(WCall {
@@ -341,13 +340,6 @@ impl RightExprFolder<'_, '_, '_> {
                 WSpan::from_syn(&index),
             )),
         }
-    }
-
-    fn force_call_arg(&mut self, expr: Expr) -> Result<WCallArg, Error> {
-        if let Expr::Lit(lit) = expr {
-            return Ok(WCallArg::Literal(lit.lit));
-        }
-        Ok(WCallArg::Ident(self.force_ident(expr)?))
     }
 
     fn force_ident(&mut self, expr: Expr) -> Result<WIdent, Error> {

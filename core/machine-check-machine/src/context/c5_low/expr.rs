@@ -103,11 +103,9 @@ impl WExpr<ITypeId, WExprLowCall<ITypeId>> {
                     IExprReference::Field(expr_field.into_iir(ctx, fn_data)?)
                 }
             }),
-            WExpr::Lit(lit) => {
-                return Err(error(
-                    String::from("Unexpected literal"),
-                    WSpan::from_syn(&lit.lit),
-                ));
+            WExpr::Lit(_) => {
+                // literals should have been converted previously
+                panic!("Cannot convert literal into IIR");
             }
         }))
     }

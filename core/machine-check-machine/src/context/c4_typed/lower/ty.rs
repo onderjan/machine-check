@@ -83,6 +83,15 @@ impl WTypedContext {
                     }
                 }
 
+                if path.matches_absolute(&["core", "primitive", "u64"])
+                    || path.matches_absolute(&["core", "primitive", "i64"])
+                {
+                    return Ok(IGeneralType::Normal(IType {
+                        reference: IrReference::None,
+                        inner: IElementaryType::Bitvector(64),
+                    }));
+                }
+
                 if path.matches_absolute(&["core", "primitive", "bool"]) {
                     return Ok(IGeneralType::Normal(IType {
                         reference: IrReference::None,

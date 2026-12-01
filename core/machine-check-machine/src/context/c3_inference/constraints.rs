@@ -5,8 +5,8 @@ use machine_check_common::ir_common::IrStdBinaryOp;
 
 use crate::{
     wir::{
-        WBlock, WCall, WCallArg, WExpr, WExprHighCall, WGenericLocation, WIdent, WIndexedExpr,
-        WIndexedIdent, WInferenceType, WMacroableStmt, WStmtAssign, WType, WTypeDef, WTypeId, YTac,
+        WBlock, WCall, WExpr, WExprHighCall, WGenericLocation, WIdent, WIndexedExpr, WIndexedIdent,
+        WInferenceType, WMacroableStmt, WSpan, WStmtAssign, WType, WTypeDef, WTypeId, YTac,
     },
     Error, ErrorType,
 };
@@ -122,14 +122,22 @@ impl super::WInferenceContext {
                 // TODO: process references
                 return Ok(());
             }
-            WExpr::Lit(_) => {
-                // TODO: process literals
+            WExpr::Lit(expr_lit) => {
+                // constrain left to be of the literal type
+                let lit_ty = match &expr_lit.lit {
+                    syn::Lit::Int(lit) => {
+                        self.partial_type_id(WInferenceType::IntLiteral(WSpan::from_syn(&lit)))
+                    }
+                    syn::Lit::Bool(_) => self.boolean_type_id,
+                    _ => {
+                        return Err(Error::unsupported_syn_construct(
+                            "Literal that is not integer/bool",
+                            &expr_lit.lit,
+                        ));
+                    }
+                };
+                self.add_eq_constraint(fn_index, left_ty, lit_ty);
                 return Ok(());
-                /*if is_property {
-                    // ignore
-                } else {
-                    todo!("Literal")
-                }*/
             }
         }
 
@@ -322,16 +330,9 @@ impl super::WInferenceContext {
 
         // constrain: argument type == instantiate(signature param type)
         for (call_arg, fn_param) in call.args.iter().zip(signature.inputs.iter()) {
-            match call_arg {
-                WCallArg::Ident(ident) => {
-                    let arg_ty = get_type(variables, ident)?;
-                    let inst_param = self.instantiate(fn_param.ty, &mut inst_map)?;
-                    self.add_eq_constraint(fn_index, arg_ty, inst_param);
-                }
-                WCallArg::Literal(_lit) => {
-                    // TODO: constrain literal call argument
-                }
-            }
+            let arg_ty = get_type(variables, call_arg)?;
+            let inst_param = self.instantiate(fn_param.ty, &mut inst_map)?;
+            self.add_eq_constraint(fn_index, arg_ty, inst_param);
         }
 
         // done
@@ -370,13 +371,7 @@ impl super::WInferenceContext {
                         span,
                     ));
                 }
-                let WCallArg::Ident(ident) = &call.args[0] else {
-                    return Err(Error::new(
-                        ErrorType::IllegalConstruct(String::from("Expected ident in argument")),
-                        span,
-                    ));
-                };
-                let right_ty = get_type(variables, ident)?;
+                let right_ty = get_type(variables, &call.args[0])?;
 
                 // add constraints
 
@@ -421,13 +416,6 @@ impl super::WInferenceContext {
                 && segments[2].ident.name() == "Into"
                 && segments[3].ident.name() == "into"
             {
-                let span = call.fn_path.span();
-                let WCallArg::Ident(_ident) = &call.args[0] else {
-                    return Err(Error::new(
-                        ErrorType::IllegalConstruct(String::from("Expected ident in argument")),
-                        span,
-                    ));
-                };
                 // TODO: check whether the Into conversion is permitted
                 //let right_ty = get_type(types, ident)?;
 
@@ -454,14 +442,8 @@ impl super::WInferenceContext {
                         span,
                     ));
                 }
-                let WCallArg::Ident(ident) = &call.args[0] else {
-                    return Err(Error::new(
-                        ErrorType::IllegalConstruct(String::from("Expected ident in argument")),
-                        span,
-                    ));
-                };
                 // the right type is a reference of left type
-                let right_ty = get_type(variables, ident)?;
+                let right_ty = get_type(variables, &call.args[0])?;
 
                 let left_ty_reference = self.known_type_id(WType::Reference(left_ty, span));
                 self.add_eq_constraint(fn_index, left_ty_reference, right_ty);
