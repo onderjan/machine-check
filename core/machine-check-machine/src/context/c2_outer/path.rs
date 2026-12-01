@@ -120,29 +120,23 @@ impl WOuterContext {
 
         let path = self.fold_partial_path(type_path.path, path_context)?;
 
-        let mut segments = Vec::new();
-        for segment in path.segments {
-            let generics = if let Some(generics) = segment.generics {
-                if generics.turbofish.is_some() {
-                    return Err(Error::new(
-                        ErrorType::IllegalConstruct(String::from("Turbofish in type")),
-                        segment.ident.span(),
-                    ));
-                }
-                Some(generics.arguments)
-            } else {
-                None
-            };
-            segments.push(WTypePathSegment {
-                ident: segment.ident,
-                generics,
-            });
+        // reject turbofish in type
+        for segment in &path.segments {
+            if matches!(
+                segment.generics,
+                Some(WPathGenerics {
+                    turbofish: Some(_),
+                    ..
+                })
+            ) {
+                return Err(Error::new(
+                    ErrorType::IllegalConstruct(String::from("Turbofish in type")),
+                    segment.ident.span(),
+                ));
+            }
         }
 
-        Ok(WTypePath {
-            leading_colon: path.leading_colon,
-            segments,
-        })
+        Ok(path.into_type_like())
     }
 
     pub fn fold_partial_path(

@@ -6,7 +6,7 @@ use syn::{
     PathSegment, Token, Type,
 };
 
-use crate::wir::{ident::WIdent, WSpan};
+use crate::wir::{ident::WIdent, WSpan, WTypeId, WTypePath, WTypePathSegment};
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub struct WPathGenerics<T: Clone> {
@@ -229,6 +229,29 @@ impl<T: Clone> WGenericPath<T> {
             .collect();
         WGenericPath {
             leading_colon,
+            segments,
+        }
+    }
+}
+
+impl WGenericPath<WTypeId> {
+    pub fn into_type_like(self) -> WTypePath {
+        // allow turbofish here
+        let mut segments = Vec::new();
+        for segment in self.segments {
+            let generics = if let Some(generics) = segment.generics {
+                Some(generics.arguments)
+            } else {
+                None
+            };
+            segments.push(WTypePathSegment {
+                ident: segment.ident,
+                generics,
+            });
+        }
+
+        WTypePath {
+            leading_colon: self.leading_colon,
             segments,
         }
     }

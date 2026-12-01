@@ -29,8 +29,11 @@ pub enum ErrorType {
 
     #[error("{0}")]
     CallConversionError(&'static str),
-    #[error("Expected {0} arguments, got {1}")]
-    WrongNumberOfArguments(usize, usize),
+    #[error("Expected {num_params} arguments, got {num_arguments}")]
+    WrongNumberOfArguments {
+        num_arguments: usize,
+        num_params: usize,
+    },
     #[error("Unknown call function '{0}'")]
     UnknownCallFunction(String),
     #[error("Undefined variable '{0}'")]

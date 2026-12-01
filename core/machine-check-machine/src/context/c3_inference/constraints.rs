@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
+use indexmap::IndexMap;
 use machine_check_common::ir_common::IrStdBinaryOp;
 
 use crate::{
     wir::{
-        WBlock, WCall, WCallArg, WExpr, WExprHighCall, WIdent, WIndexedExpr, WIndexedIdent,
-        WInferenceType, WMacroableStmt, WStmtAssign, WType, WTypeDef, WTypeId, YTac,
+        WBlock, WCall, WCallArg, WExpr, WExprHighCall, WGenericLocation, WIdent, WIndexedExpr,
+        WIndexedIdent, WInferenceType, WMacroableStmt, WStmtAssign, WType, WTypeDef, WTypeId, YTac,
     },
     Error, ErrorType,
 };
@@ -196,6 +197,61 @@ impl super::WInferenceContext {
         }
     }
 
+    fn instantiate(
+        &mut self,
+        type_id: WTypeId,
+        generic_map: &mut IndexMap<WGenericLocation, WTypeId>,
+    ) -> Result<WTypeId, Error> {
+        let WInferenceType::Inferred(ty) = self.types[type_id.index()].clone() else {
+            panic!("Instantiated type should be inferred");
+        };
+
+        Ok(match ty {
+            WType::Path(mut path) => {
+                // instantiate every type on the path
+                let mut dirty = false;
+                for segment in &mut path.segments {
+                    if let Some(generics) = &mut segment.generics {
+                        for type_id in generics {
+                            let instantiated = self.instantiate(*type_id, generic_map)?;
+                            if instantiated != *type_id {
+                                *type_id = instantiated;
+                                dirty = true;
+                            }
+                        }
+                    }
+                }
+                if dirty {
+                    self.known_type_id(WType::Path(path))
+                } else {
+                    type_id
+                }
+            }
+            WType::Reference(referenced, span) => {
+                // instantiate the referenced type
+                let inst_referenced = self.instantiate(referenced, generic_map)?;
+                if inst_referenced != referenced {
+                    self.known_type_id(WType::Reference(inst_referenced, span))
+                } else {
+                    type_id
+                }
+            }
+            WType::Number(..) => {
+                // nothing to instantiate
+                type_id
+            }
+            WType::Generic(generic) => {
+                // get the generic argument from the map
+                // so that every occurrence of the same argument has the same type (to be inferred)
+                // if not in the map already, create the new type
+                let entry = generic_map
+                    .entry(generic.location)
+                    .or_insert_with(|| self.partial_type_id(WInferenceType::Infer(generic.span)));
+                *entry
+            }
+        })
+    }
+
     fn resolve_normal_call_constraint(
         &mut self,
         fn_index: usize,
@@ -203,8 +259,8 @@ impl super::WInferenceContext {
         left_ty: WTypeId,
         call: &WCall<WTypeId>,
     ) -> Result<bool, Error> {
+        // find the function in function definitions
         let call_path = call.fn_path.clone().without_generics();
-
         let Some(fn_def) = self.definitions.function_by_path(call_path.clone()) else {
             // not found
             return Err(Error::new(
@@ -213,27 +269,66 @@ impl super::WInferenceContext {
             ));
         };
 
-        let signature = &fn_def.signature;
+        let signature = fn_def.signature.clone();
 
-        let num_expected = signature.inputs.len();
-        let num_provided = call.args.len();
-        if num_expected != num_provided {
+        // require: num of arguments == num of params
+        let num_arguments = call.args.len();
+        let num_params = signature.inputs.len();
+        if num_arguments != num_params {
             return Err(Error::new(
-                ErrorType::WrongNumberOfArguments(num_expected, num_provided),
+                ErrorType::WrongNumberOfArguments {
+                    num_arguments,
+                    num_params,
+                },
                 call_path.span(),
             ));
         }
 
-        // constrain left with output
-        let mut constraints = vec![(left_ty, signature.output)];
+        // create an instantiation map for this call
+        let mut inst_map = IndexMap::new();
 
-        // constrain each argument
-        for (arg_ident, arg) in call.args.iter().zip(signature.inputs.iter()) {
-            let constrain_ty = &arg.ty;
-            match arg_ident {
+        // constrain: call type path == instantiate(fn impl type)
+        if let Some(impl_self_ty) = fn_def.impl_self_ty {
+            let call_ty = {
+                let mut path = call.fn_path.clone();
+                // generics on the function itself are not supported yet
+                if path
+                    .segments
+                    .last()
+                    .is_some_and(|segment| segment.generics.is_some())
+                {
+                    todo!("Function generics (impl function)");
+                };
+
+                path.segments.pop();
+                let path = path.into_type_like();
+                self.partial_type_id(WInferenceType::Inferred(WType::Path(path)))
+            };
+            let fn_ty = self.instantiate(impl_self_ty, &mut inst_map)?;
+            self.add_eq_constraint(fn_index, call_ty, fn_ty);
+        } else {
+            // generics on the function itself are not supported yet
+            if call
+                .fn_path
+                .segments
+                .iter()
+                .any(|segment| segment.generics.is_some())
+            {
+                todo!("Function generics (free function)");
+            };
+        }
+
+        // constrain: left type == instantiate(output type)
+        let inst_output = self.instantiate(signature.output, &mut inst_map)?;
+        self.add_eq_constraint(fn_index, left_ty, inst_output);
+
+        // constrain: argument type == instantiate(signature param type)
+        for (call_arg, fn_param) in call.args.iter().zip(signature.inputs.iter()) {
+            match call_arg {
                 WCallArg::Ident(ident) => {
                     let arg_ty = get_type(variables, ident)?;
-                    constraints.push((arg_ty, *constrain_ty));
+                    let inst_param = self.instantiate(fn_param.ty, &mut inst_map)?;
+                    self.add_eq_constraint(fn_index, arg_ty, inst_param);
                 }
                 WCallArg::Literal(_lit) => {
                     // TODO: constrain literal call argument
@@ -241,10 +336,7 @@ impl super::WInferenceContext {
             }
         }
 
-        for (type_a, type_b) in constraints {
-            self.add_eq_constraint(fn_index, type_a, type_b);
-        }
-
+        // done
         Ok(true)
     }
 
