@@ -350,15 +350,6 @@ impl super::WInferenceContext {
             let segments = &call.fn_path.segments;
 
             if segments[0].ident.name() == "machine_check"
-                && segments[1].ident.name() == "BitvectorArray"
-                && segments[2].ident.name() == "new_filled"
-                && call.args.len() == 1
-            {
-                // TODO: add constraints
-                return Ok(Some(true));
-            }
-
-            if segments[0].ident.name() == "machine_check"
                 && segments[1].ident.name() == "Ext"
                 && segments[2].ident.name() == "ext"
             {
