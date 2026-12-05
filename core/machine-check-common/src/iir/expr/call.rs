@@ -270,7 +270,13 @@ impl ICall {
 
         let func_abstr = func.forward_interpret(context.context, input_values);
 
-        let func_refin = func.backward_interpret(context.context, &func_abstr, refin_later);
+        let refin_later = refin_later.expect_struct();
+        assert_eq!(refin_later.len(), 2);
+        let later_panic = refin_later[0].clone();
+        let later_result = refin_later[1].clone();
+
+        let func_refin =
+            func.backward_interpret(context.context, &func_abstr, later_panic, later_result);
 
         let refin_inputs = func.backward_earlier(&func_abstr, &func_refin);
 

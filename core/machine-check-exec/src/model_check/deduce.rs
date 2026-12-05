@@ -184,10 +184,10 @@ impl<M: FullMachine> Deducer<'_, M> {
         let abstr = func.forward_interpret(&context, input_values);
 
         // consider unknown result with no panic
-        let later_normal = RefinementValue::Boolean(mck::refin::Boolean::new_marked_unimportant());
-        /*let later_panic = RefinementValue::Bitvector(mck::refin::RBitvector::new_unmarked(32));*/
+        let later_panic = RefinementValue::Bitvector(mck::refin::RBitvector::new_unmarked(32));
+        let later_result = RefinementValue::Boolean(mck::refin::Boolean::new_marked_unimportant());
 
-        let refin = func.backward_interpret(&context, &abstr, later_normal);
+        let refin = func.backward_interpret(&context, &abstr, later_panic, later_result);
 
         let mut chosen = None;
         for (input_index, input_var_id) in func.signature.inputs.iter().enumerate() {

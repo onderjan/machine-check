@@ -105,11 +105,15 @@ impl IFn {
         &self,
         context: &IContext,
         abstr: &IAbstr,
+        later_panic: RefinementValue,
         later_result: RefinementValue,
     ) -> IRefin {
         let mut refin = IRefin::new();
 
-        refin.insert_value(self.signature.output.normal, later_result);
+        refin.insert_value(
+            self.signature.output.normal,
+            RefinementValue::Struct(vec![later_panic, later_result]),
+        );
 
         let fn_context = IFnContext {
             func: self,
