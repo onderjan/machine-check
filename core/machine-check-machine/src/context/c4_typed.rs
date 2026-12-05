@@ -1,4 +1,9 @@
-use std::fmt::Debug;
+use std::{collections::BTreeMap, fmt::Debug};
+
+use mck::panic::message::{
+    PANIC_MSG_DIV_BY_ZERO, PANIC_MSG_REM_BY_ZERO, PANIC_NUM_DIV_BY_ZERO, PANIC_NUM_FIRST_NORMAL,
+    PANIC_NUM_REM_BY_ZERO,
+};
 
 use crate::wir::{WDefinitions, WGenericPath, WGenericPathSegment, WIdent, WType, WTypeId, YTac};
 
@@ -11,6 +16,8 @@ pub struct WTypedContext {
     types: Vec<crate::wir::WType>,
     boolean_type_id: WTypeId,
     panic_type_id: WTypeId,
+    panic_messages: BTreeMap<u64, String>,
+    next_panic_num: u64,
 }
 
 impl WTypedContext {
@@ -20,11 +27,19 @@ impl WTypedContext {
         boolean_type_id: WTypeId,
         panic_type_id: WTypeId,
     ) -> Self {
+        let panic_messages = BTreeMap::from_iter([
+            (PANIC_NUM_DIV_BY_ZERO, String::from(PANIC_MSG_DIV_BY_ZERO)),
+            (PANIC_NUM_REM_BY_ZERO, String::from(PANIC_MSG_REM_BY_ZERO)),
+        ]);
+        let next_panic_num = PANIC_NUM_FIRST_NORMAL;
+
         Self {
             definitions,
             types,
             boolean_type_id,
             panic_type_id,
+            panic_messages,
+            next_panic_num,
         }
     }
 

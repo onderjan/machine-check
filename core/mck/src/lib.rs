@@ -3,9 +3,10 @@
 mod array;
 mod bitvector;
 mod boolean;
-mod panic;
 mod traits;
 mod value;
+
+pub mod panic;
 
 pub use value::{KnownParamValuation, ParamValuation, ThreeValued};
 

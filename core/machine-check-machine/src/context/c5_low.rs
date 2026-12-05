@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use std::{collections::BTreeMap, fmt::Debug};
 
 use indexmap::IndexMap;
 use machine_check_common::{
@@ -28,15 +28,28 @@ mod property;
 pub struct WLowContext {
     definitions: WDefinitions<YIr>,
     types: Vec<IGeneralType>,
+    panic_messages: BTreeMap<u64, String>,
 }
 
 impl WLowContext {
-    pub(super) fn new(definitions: WDefinitions<YIr>, types: Vec<IGeneralType>) -> Self {
-        Self { definitions, types }
+    pub(super) fn new(
+        definitions: WDefinitions<YIr>,
+        types: Vec<IGeneralType>,
+        panic_messages: BTreeMap<u64, String>,
+    ) -> Self {
+        Self {
+            definitions,
+            types,
+            panic_messages,
+        }
     }
 
     pub fn definitions(&self) -> &WDefinitions<YIr> {
         &self.definitions
+    }
+
+    pub fn panic_messages(&self) -> &BTreeMap<u64, String> {
+        &self.panic_messages
     }
 
     pub fn id_type_def(&self, id: ITypeId) -> &WTypeDef<ITypeId> {

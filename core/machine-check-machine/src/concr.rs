@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use machine_check_common::iir::{
     description::{IDescription, IFnId, IMachine, IStructId, ITrait},
     path::{IIdent, ISpan},
@@ -23,7 +25,7 @@ use crate::{
 
 pub fn process_items(
     items: &mut Vec<Item>,
-    panic_messages: &[String],
+    panic_messages: &BTreeMap<u64, String>,
     iir: IDescription,
 ) -> Result<(), Error> {
     let mut added_items = Vec::new();
@@ -45,7 +47,7 @@ pub fn process_items(
 
 pub fn process_item_impl(
     item_impl: &mut syn::ItemImpl,
-    panic_messages: &[String],
+    panic_messages: &BTreeMap<u64, String>,
     description_iir: &IDescription,
 ) -> Result<Vec<Item>, Error> {
     let mut concrete_impl = item_impl.clone();
@@ -194,7 +196,7 @@ pub fn process_item_impl(
 
 fn create_machine_misc_impl(
     item_impl: &ItemImpl,
-    panic_messages: &[String],
+    panic_messages: &BTreeMap<u64, String>,
     iir: &IMachine,
 ) -> ItemImpl {
     let span = item_impl.span();
@@ -237,7 +239,10 @@ fn create_machine_fn(item_impl: &ItemImpl, iir: &IMachine) -> ImplItemFn {
     )
 }
 
-fn create_panic_message_fn(item_impl: &ItemImpl, panic_messages: &[String]) -> ImplItemFn {
+fn create_panic_message_fn(
+    item_impl: &ItemImpl,
+    panic_messages: &BTreeMap<u64, String>,
+) -> ImplItemFn {
     let span = item_impl.span();
     let panic_id_ident = Ident::new("panic_id", span);
     let mut panic_match_expr = ExprMatch {
@@ -247,13 +252,12 @@ fn create_panic_message_fn(item_impl: &ItemImpl, panic_messages: &[String]) -> I
         brace_token: Default::default(),
         arms: Vec::new(),
     };
-    for (panic_message_index, panic_message) in panic_messages.iter().enumerate() {
-        let panic_message_id = panic_message_index + 1;
+    for (panic_message_num, panic_message) in panic_messages.iter() {
         panic_match_expr.arms.push(Arm {
             attrs: vec![],
             pat: Pat::Lit(ExprLit {
                 attrs: vec![],
-                lit: Lit::Int(LitInt::new(&panic_message_id.to_string(), span)),
+                lit: Lit::Int(LitInt::new(&panic_message_num.to_string(), span)),
             }),
             guard: None,
             fat_arrow_token: Token![=>](span),

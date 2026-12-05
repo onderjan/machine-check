@@ -46,14 +46,14 @@ impl super::FnLowerer<'_> {
                         }))
                     }
                 }
-                WMacroableStmt::PanicMacro(_panic_macro) => {
-                    // TODO: use the panic macro string
-
-                    let panic_num = self.next_panic_num;
-                    self.next_panic_num += 1;
+                WMacroableStmt::PanicMacro(panic_macro) => {
+                    // add the panic to messages
+                    let panic_num = self.ctx.next_panic_num;
+                    self.ctx.panic_messages.insert(panic_num, panic_macro.msg);
+                    self.ctx.next_panic_num += 1;
 
                     stmts.extend(self.replace_panic_if_zero(
-                        create_panic_call(panic_num.into()),
+                        create_panic_call(panic_num),
                         self.panic_ident.span(),
                     ));
                 }

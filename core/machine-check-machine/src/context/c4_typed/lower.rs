@@ -92,7 +92,11 @@ impl WTypedContext {
         let low_types = low_types.into_iter().collect();
         let definitions = WDefinitions::new(type_definitions, fn_definitions);
 
-        Ok(WLowContext::new(definitions, low_types))
+        Ok(WLowContext::new(
+            definitions,
+            low_types,
+            self.panic_messages,
+        ))
     }
 
     fn lower_function(
@@ -166,7 +170,6 @@ impl WTypedContext {
         let mut fn_lowerer = FnLowerer {
             ctx: self,
             local_types,
-            next_panic_num: 0,
             ident_creator: IdentCreator::new(String::from("panic")),
             panic_ident: panic_ident.clone(),
             zero_bitvec_ident,
@@ -225,8 +228,6 @@ impl WTypedContext {
 struct FnLowerer<'a> {
     ctx: &'a mut WTypedContext,
     local_types: IndexMap<WIdent, WTypeId>,
-    // TODO: just use a str for panics
-    next_panic_num: u32,
 
     // for making total
     ident_creator: IdentCreator<WTypeId>,

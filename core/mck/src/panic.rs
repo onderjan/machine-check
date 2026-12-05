@@ -63,10 +63,15 @@ pub mod message {
     /// This is only an implementation detail and should be removed later.
     pub const PANIC_NUM_DIV_BY_ZERO: u64 = 1;
 
-    /// Message that signifies a panic due to a division by zero.
+    /// Number of the message that signifies a panic due to a division by zero.
     ///
     /// This is only an implementation detail and should be removed later.
     pub const PANIC_MSG_DIV_BY_ZERO: &str = "attempt to divide by zero";
+
+    /// Number of the message that signifies the first normal panic.
+    ///
+    /// This is only an implementation detail and should be removed later.
+    pub const PANIC_NUM_FIRST_NORMAL: u64 = 3;
 
     /// Number of the message that signifies a panic due to a division by zero
     /// when computing the remainder.

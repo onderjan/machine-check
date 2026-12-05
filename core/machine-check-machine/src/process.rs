@@ -37,6 +37,7 @@ fn process_items(items: &mut Vec<Item>) -> Result<(), Errors> {
     };
 
     let ctx = context_from_syn(items.clone())?;
+    let panic_messages = ctx.panic_messages().clone();
 
     if let Some(out_dir) = &out_dir {
         eprintln!("Writing machine files to directory {:?}", out_dir);
@@ -58,8 +59,6 @@ fn process_items(items: &mut Vec<Item>) -> Result<(), Errors> {
         )
         .expect("Abstract machine file should be writable");
     }
-
-    let panic_messages = Vec::new();
 
     strip_machine(&mut abstract_items)?;
     crate::concr::process_items(items, &panic_messages, iir)?;
