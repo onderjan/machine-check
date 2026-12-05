@@ -1,12 +1,12 @@
 use indexmap::IndexMap;
-use syn::{Expr, Type};
+use syn::Expr;
 
 use crate::{
     context::{lexical::WLexicalContext, WInferenceContext, WOuterContext},
     util::IdentCreator,
     wir::{
-        WFnArg, WGenericPath, WIdent, WItemFn, WItemFnBody, WOptItemFnBody, WSpan, WTacLocal,
-        WTypeId, YBuild, YTac,
+        WFnArg, WIdent, WItemFn, WItemFnBody, WOptItemFnBody, WSpan, WTacLocal, WTypeId, YBuild,
+        YTac,
     },
     Error, Errors,
 };
@@ -19,8 +19,11 @@ impl WOuterContext {
         mut self,
         optional_params: &IndexMap<WIdent, WTypeId>,
     ) -> Result<WInferenceContext, Errors> {
+        let mut lexical_context = WLexicalContext::new();
+
         let definitions = self.definitions.clone().map_functions(|_, func| {
-            self.build_function(func, optional_params.clone()).map(Some)
+            self.build_function(&mut lexical_context, func, optional_params.clone())
+                .map(Some)
         })?;
 
         let boolean_type_id = self.new_bool();
@@ -36,20 +39,25 @@ impl WOuterContext {
 
     fn build_function(
         &mut self,
+        lexical_context: &mut WLexicalContext,
         item_fn: WItemFn<YBuild>,
         optional_params: IndexMap<WIdent, WTypeId>,
     ) -> Result<WItemFn<YTac>, Errors> {
-        FunctionFolder {
-            ctx: self,
-            self_ty: None,
-            ident_creator: IdentCreator::new(String::from("")),
-            scopes: Vec::new(),
-            local_types: IndexMap::new(),
-            next_scope_id: 0,
-            optional_params,
-            added_params: IndexMap::new(),
-        }
-        .fold(item_fn)
+        let self_ty = item_fn.impl_self_ty;
+
+        lexical_context.with_opt_self_ty(self_ty, |lexical_context| {
+            FunctionFolder {
+                ctx: self,
+                lexical_context,
+                ident_creator: IdentCreator::new(String::from("")),
+                scopes: Vec::new(),
+                local_types: IndexMap::new(),
+                next_scope_id: 0,
+                optional_params,
+                added_params: IndexMap::new(),
+            }
+            .fold(item_fn)
+        })
     }
 }
 
@@ -59,7 +67,7 @@ struct FunctionScope {
 
 struct FunctionFolder<'a> {
     ctx: &'a mut WOuterContext,
-    self_ty: Option<(&'a Type, &'a WGenericPath<WTypeId>)>,
+    lexical_context: &'a mut WLexicalContext,
     ident_creator: IdentCreator<()>,
     local_types: IndexMap<WIdent, WTypeId>,
     scopes: Vec<FunctionScope>,

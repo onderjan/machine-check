@@ -12,8 +12,9 @@ use crate::{
     util::{create_expr_call, create_expr_ident, create_expr_path, ArgType},
     wir::{
         WArrayBaseExpr, WBlock, WCall, WExpr, WExprField, WExprHighCall, WExprLit, WExprReference,
-        WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent, WMacroableStmt,
-        WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType, WTypeId, YTac,
+        WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent, WInferenceType,
+        WMacroableStmt, WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType,
+        WTypeId, YTac,
     },
     Error, ErrorType,
 };
@@ -161,7 +162,13 @@ impl RightExprFolder<'_, '_, '_> {
             }
         }
 
-        let wir_fn_path = if let Some((_self_ty, self_ty_path)) = self.fn_folder.self_ty {
+        let wir_fn_path = if let Some(self_ty) = self.fn_folder.lexical_context.self_ty() {
+            let WInferenceType::Inferred(WType::Path(self_ty_path)) =
+                &self.fn_folder.ctx.types[self_ty.index()]
+            else {
+                panic!("Self type should be a path");
+            };
+
             wir_fn_path.resolve_self(self_ty_path)
         } else {
             wir_fn_path

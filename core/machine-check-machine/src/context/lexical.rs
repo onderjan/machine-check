@@ -41,12 +41,19 @@ impl WLexicalContext {
         self.self_ty
     }
 
-    pub fn with_self_ty<T>(&mut self, self_ty: WTypeId, closure: impl FnOnce(&mut Self) -> T) -> T {
-        let mut self_ty = Some(self_ty);
+    pub fn with_opt_self_ty<T>(
+        &mut self,
+        mut self_ty: Option<WTypeId>,
+        closure: impl FnOnce(&mut Self) -> T,
+    ) -> T {
         std::mem::swap(&mut self.self_ty, &mut self_ty);
         let result = closure(self);
         std::mem::swap(&mut self.self_ty, &mut self_ty);
         result
+    }
+
+    pub fn with_self_ty<T>(&mut self, self_ty: WTypeId, closure: impl FnOnce(&mut Self) -> T) -> T {
+        self.with_opt_self_ty(Some(self_ty), closure)
     }
 
     pub fn with_generic_types<T>(
