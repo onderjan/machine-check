@@ -5,23 +5,24 @@ use machine_check_common::{
 
 use crate::{
     wir::{
-        WCall, WExpr, WExprHighCall, WExprLowCall, WIdent, WMckBinary, WMckExt, WMckNew, WMckUnary,
-        WStdBinary, WStdUnary, WType, WTypeId,
+        WCall, WExpr, WExprField, WExprHighCall, WExprLowCall, WIdent, WMckBinary, WMckExt,
+        WMckNew, WMckUnary, WStdBinary, WStdUnary, WStmt, WStmtAssign, WType, WTypeId, YLowered,
     },
     Error, ErrorType,
 };
 
 impl super::FnLowerer<'_> {
     pub fn lower_call(
-        &self,
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
         left: &WIdent,
         call: WExprHighCall<WTypeId>,
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
-        Ok(WExpr::Call(match call {
-            WExprHighCall::Call(call) => return self.lower_normal_call(left, call),
-            WExprHighCall::StdUnary(call) => WExprLowCall::MckUnary(self.lower_unary(call)),
-            WExprHighCall::StdBinary(call) => WExprLowCall::MckBinary(self.lower_binary(call)?),
-        }))
+        match call {
+            WExprHighCall::Call(call) => self.lower_normal_call(left, call),
+            WExprHighCall::StdUnary(call) => self.lower_unary(call),
+            WExprHighCall::StdBinary(call) => self.lower_binary(stmts, left, call),
+        }
     }
 
     fn lower_normal_call(
@@ -136,33 +137,42 @@ impl super::FnLowerer<'_> {
         Ok(WExpr::Call(WExprLowCall::Call(call)))
     }
 
-    fn lower_unary(&self, call: WStdUnary) -> WMckUnary {
+    fn lower_unary(&self, call: WStdUnary) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
         let op = match call.op {
             IrStdUnaryOp::Not => IrMckUnaryOp::Not,
             IrStdUnaryOp::Neg => IrMckUnaryOp::Neg,
         };
-        WMckUnary {
+        Ok(WExpr::Call(WExprLowCall::MckUnary(WMckUnary {
             op,
             operand: call.operand,
-        }
+        })))
     }
 
-    fn lower_binary(&self, call: WStdBinary) -> Result<WMckBinary, Error> {
-        let mut left_arg = call.a;
-        let mut right_arg = call.b;
+    fn lower_binary(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        left: &WIdent,
+        call: WStdBinary,
+    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+        let mut arg_a = call.a;
+        let mut arg_b = call.b;
+
+        let span = arg_a.span();
+
+        let divrem = matches!(call.op, IrStdBinaryOp::Div | IrStdBinaryOp::Rem);
 
         let op = match call.op {
             IrStdBinaryOp::BitAnd => IrMckBinaryOp::BitAnd,
             IrStdBinaryOp::BitOr => IrMckBinaryOp::BitOr,
             IrStdBinaryOp::BitXor => IrMckBinaryOp::BitXor,
             IrStdBinaryOp::Shl => IrMckBinaryOp::LogicShl,
-            IrStdBinaryOp::Shr => match self.signedness(&left_arg) {
+            IrStdBinaryOp::Shr => match self.signedness(&arg_a) {
                 Some(Signedness::Signed) => IrMckBinaryOp::ArithShr,
                 Some(Signedness::Unsigned) => IrMckBinaryOp::LogicShr,
                 _ => {
                     return Err(Error::new(
                         ErrorType::CallConversionError("Cannot determine right shift signedness"),
-                        left_arg.span(),
+                        span,
                     ))
                 }
             },
@@ -174,17 +184,17 @@ impl super::FnLowerer<'_> {
             IrStdBinaryOp::Lt | IrStdBinaryOp::Le | IrStdBinaryOp::Gt | IrStdBinaryOp::Ge => {
                 if matches!(call.op, IrStdBinaryOp::Gt | IrStdBinaryOp::Ge) {
                     // swap arguments
-                    std::mem::swap(&mut left_arg, &mut right_arg);
+                    std::mem::swap(&mut arg_a, &mut arg_b);
                 }
 
                 let includes_equality = matches!(call.op, IrStdBinaryOp::Le | IrStdBinaryOp::Ge);
 
                 let (Some(left_signedness), Some(right_signedness)) =
-                    (self.signedness(&left_arg), self.signedness(&right_arg))
+                    (self.signedness(&arg_a), self.signedness(&arg_b))
                 else {
                     return Err(Error::new(
                         ErrorType::CallConversionError("Cannot determine comparison signedness"),
-                        left_arg.span(),
+                        span,
                     ));
                 };
                 if left_signedness != right_signedness {
@@ -192,7 +202,7 @@ impl super::FnLowerer<'_> {
                         ErrorType::CallConversionError(
                             "Signedness of compared types does not match",
                         ),
-                        left_arg.span(),
+                        span,
                     ));
                 }
 
@@ -202,7 +212,7 @@ impl super::FnLowerer<'_> {
                             ErrorType::CallConversionError(
                                 "Cannot compare bitvectors without signedness",
                             ),
-                            left_arg.span(),
+                            span,
                         ))
                     }
                     Signedness::Unsigned => {
@@ -221,33 +231,67 @@ impl super::FnLowerer<'_> {
                     }
                 }
             }
-            IrStdBinaryOp::Div => match self.signedness(&left_arg) {
+            IrStdBinaryOp::Div => match self.signedness(&arg_a) {
                 Some(Signedness::Signed) => IrMckBinaryOp::Sdiv,
                 Some(Signedness::Unsigned) => IrMckBinaryOp::Udiv,
                 _ => {
                     return Err(Error::new(
                         ErrorType::CallConversionError("Cannot determine division signedness"),
-                        left_arg.span(),
+                        span,
                     ))
                 }
             },
-            IrStdBinaryOp::Rem => match self.signedness(&left_arg) {
+            IrStdBinaryOp::Rem => match self.signedness(&arg_a) {
                 Some(Signedness::Signed) => IrMckBinaryOp::Srem,
                 Some(Signedness::Unsigned) => IrMckBinaryOp::Urem,
                 _ => {
                     return Err(Error::new(
                         ErrorType::CallConversionError("Cannot determine remainder signedness"),
-                        left_arg.span(),
+                        span,
                     ))
                 }
             },
         };
 
-        Ok(WMckBinary {
-            op,
-            a: left_arg,
-            b: right_arg,
-        })
+        if divrem {
+            // the expr returns a PanicResult, replace panic if zero and return the actual result
+
+            let left_ty = self.ctx.new_panic_result_id(
+                *self
+                    .local_types
+                    .get(left)
+                    .expect("Left arg should be in local types"),
+            );
+
+            let panic_result = self.ident_creator.create_temporary_ident(span, left_ty);
+            stmts.push(WStmt::Assign(WStmtAssign {
+                left: panic_result.clone(),
+                right: WExpr::Call(WExprLowCall::MckBinary(WMckBinary {
+                    op,
+                    a: arg_a,
+                    b: arg_b,
+                })),
+            }));
+
+            stmts.extend(self.replace_panic_if_zero(
+                WExpr::Field(WExprField {
+                    base: panic_result.clone(),
+                    member: WIdent::new(String::from("panic"), span),
+                }),
+                span,
+            ));
+
+            Ok(WExpr::Field(WExprField {
+                base: panic_result,
+                member: WIdent::new(String::from("result"), span),
+            }))
+        } else {
+            Ok(WExpr::Call(WExprLowCall::MckBinary(WMckBinary {
+                op,
+                a: arg_a,
+                b: arg_b,
+            })))
+        }
     }
 
     fn extract_widths(&self, left_ty: &WType) -> Vec<u32> {

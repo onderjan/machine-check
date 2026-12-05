@@ -1,13 +1,14 @@
 use indexmap::{IndexMap, IndexSet};
-use machine_check_common::{iir::ty::ITypeId, Signedness};
+use machine_check_common::{iir::ty::ITypeId, ir_common::IrMckBinaryOp, Signedness};
 
 use super::WTypedContext;
 use crate::{
     context::WLowContext,
     util::IdentCreator,
     wir::{
-        WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WItemFn, WItemFnBody,
-        WMckNew, WStmt, WStmtAssign, WTacLocal, WType, WTypeId, YLowered, YSsa, YTac,
+        WBlock, WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WIfCondition,
+        WItemFn, WItemFnBody, WMckBinary, WMckNew, WNoIfPolarity, WSpan, WStmt, WStmtAssign,
+        WStmtIf, WTacLocal, WType, WTypeId, YLowered, YSsa, YTac,
     },
     Errors,
 };
@@ -237,6 +238,47 @@ struct FnLowerer<'a> {
 }
 
 impl FnLowerer<'_> {
+    #[must_use]
+    fn replace_panic_if_zero(
+        &mut self,
+        panic_expr: WExpr<WTypeId, WExprLowCall<WTypeId>>,
+        span: WSpan,
+    ) -> Vec<WStmt<YLowered>> {
+        // assign to the panic variable if it is currently zero
+        let panic_is_zero_ident = self
+            .ident_creator
+            .create_temporary_ident(span, self.boolean_ty);
+
+        let panic_is_zero_call = WExprLowCall::MckBinary(WMckBinary {
+            op: IrMckBinaryOp::Eq,
+            a: self.panic_ident.clone(),
+            b: self.zero_bitvec_ident.clone(),
+        });
+
+        let panic_is_zero_assign = WStmt::Assign(WStmtAssign {
+            left: panic_is_zero_ident.clone(),
+            right: WExpr::Call(panic_is_zero_call),
+        });
+
+        let replace_panic = WStmt::Assign(WStmtAssign {
+            left: self.panic_ident.clone(),
+            right: panic_expr,
+        });
+
+        let replace_panic_if_currently_zero = WStmt::If(WStmtIf {
+            condition: WIfCondition {
+                polarity: WNoIfPolarity,
+                ident: panic_is_zero_ident,
+            },
+            then_block: WBlock {
+                stmts: vec![replace_panic],
+            },
+            else_block: WBlock { stmts: vec![] },
+        });
+
+        vec![panic_is_zero_assign, replace_panic_if_currently_zero]
+    }
+
     fn local_type(&self, ident: &WIdent) -> WType {
         let ty = self
             .local_types

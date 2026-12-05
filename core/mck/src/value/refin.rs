@@ -337,8 +337,8 @@ macro_rules! divrem_bi_op {
             panic!("Division/remainder should produce panic result struct");
         };
 
-        let result: crate::refin::RBitvector = *mark_later[0].expect_bitvector();
-        let panic: crate::refin::RBitvector = *mark_later[1].expect_bitvector();
+        let panic: crate::refin::RBitvector = *mark_later[0].expect_bitvector();
+        let result: crate::refin::RBitvector = *mark_later[1].expect_bitvector();
 
         let mark_later = (result, panic);
 

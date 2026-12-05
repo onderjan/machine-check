@@ -315,8 +315,8 @@ macro_rules! divrem_bi_op {
 
         // the panic result is a struct
         AbstractValue::Struct(::std::vec![
-            AbstractValue::Bitvector(result.result),
-            AbstractValue::Bitvector(result.panic.as_runtime_bitvector())
+            AbstractValue::Bitvector(result.panic.as_runtime_bitvector()),
+            AbstractValue::Bitvector(result.result)
         ])
     }};
 }

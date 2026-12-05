@@ -121,7 +121,7 @@ impl WExprField {
         let base_var_id = from_variable_map(self.base, fn_data)?;
         let base_var_info = fn_data.var_data(base_var_id);
 
-        let fields = match &base_var_info.ty {
+        let member_index = match &base_var_info.ty {
             IGeneralType::Normal(IType { inner, .. }) => {
                 let unresolved_base =
                     || Err(error(String::from("Unresolved field base"), base_span));
@@ -137,7 +137,14 @@ impl WExprField {
                 else {
                     return unresolved_base();
                 };
-                base_ty.item.fields.clone()
+
+                let Some(member_index) = base_ty.item.fields.get_index_of(&self.member) else {
+                    return Err(error(
+                        String::from("Unresolved field member"),
+                        self.member.span(),
+                    ));
+                };
+                member_index
             }
             IGeneralType::PhiArg(_) => {
                 panic!(
@@ -145,18 +152,16 @@ impl WExprField {
                     base_var_info.ty
                 )
             }
-            IGeneralType::PanicResult(_) => {
-                panic!(
-                    "Field variable type {:?} should be not be panic result",
-                    base_var_info.ty
-                )
-            }
-        };
-
-        let member_span = self.member.span();
-
-        let Some(member_index) = fields.get_index_of(&self.member) else {
-            return Err(error(String::from("Unresolved field member"), member_span));
+            IGeneralType::PanicResult(_) => match self.member.name() {
+                "panic" => 0,
+                "result" => 1,
+                _ => {
+                    panic!(
+                        "Panic result field should be 'panic' or 'result', not {:?}",
+                        self.member
+                    )
+                }
+            },
         };
 
         Ok(IExprField {
