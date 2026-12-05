@@ -10,7 +10,7 @@ use syn_path::path;
 use crate::abstr::create_abstract_items;
 use crate::context::context_from_syn;
 use crate::util::{create_item_mod, path_matches_global_names};
-use crate::wir::WSpan;
+use crate::wir::{WIdent, WItemImplTrait, WSpan, WTypeDef};
 use crate::{Error, ErrorType, Errors};
 
 pub fn process_file(mut file: syn::File) -> Result<syn::File, Errors> {
@@ -48,6 +48,51 @@ fn process_items(items: &mut Vec<Item>) -> Result<(), Errors> {
         .expect("SSA machine file should be writable");
     }
 
+    // get the init and next functions
+
+    let mut machine_fns = None;
+
+    for def in ctx.definitions().types().values() {
+        if let WTypeDef::Struct(def) = def {
+            for (def_trait, def_impl) in &def.impls {
+                if !matches!(def_trait, Some(WItemImplTrait::Machine(_))) {
+                    continue;
+                }
+                if machine_fns.is_some() {
+                    return Err(Errors::single(Error::new(
+                        ErrorType::MultipleMachines,
+                        def.item.span(),
+                    )));
+                }
+                let init_fn = def_impl
+                    .functions
+                    .get(&WIdent::new(String::from("init"), WSpan::call_site()));
+                let next_fn = def_impl
+                    .functions
+                    .get(&WIdent::new(String::from("next"), WSpan::call_site()));
+
+                let (Some(init_fn), Some(next_fn)) = (init_fn, next_fn) else {
+                    return Err(Errors::single(Error::new(
+                        ErrorType::MissingMachineFns,
+                        def.item.span(),
+                    )));
+                };
+
+                machine_fns = Some((*init_fn, *next_fn));
+            }
+        }
+    }
+
+    let Some((init_fn, next_fn)) = machine_fns else {
+        return Err(Errors::single(Error::new(
+            ErrorType::NoMachine,
+            WSpan::call_site(),
+        )));
+    };
+
+    let init_id = ctx.iir_fn_id(init_fn);
+    let next_id = ctx.iir_fn_id(next_fn);
+
     let iir = ctx.clone().into_iir()?;
 
     let mut abstract_items = create_abstract_items(&ctx);
@@ -61,7 +106,7 @@ fn process_items(items: &mut Vec<Item>) -> Result<(), Errors> {
     }
 
     strip_machine(&mut abstract_items)?;
-    crate::concr::process_items(items, &panic_messages, iir)?;
+    crate::concr::process_items(items, &panic_messages, iir, init_id, next_id)?;
     items.push(create_machine_module("__mck_mod_abstr", abstract_items));
     redirect_mck(items)?;
 

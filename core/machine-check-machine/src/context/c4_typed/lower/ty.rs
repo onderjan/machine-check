@@ -107,7 +107,7 @@ impl WTypedContext {
                 };
                 Ok(IGeneralType::Normal(IType {
                     reference: IrReference::None,
-                    inner: IElementaryType::Struct(IStructId(type_id.index())),
+                    inner: IElementaryType::Struct(IStructId::from_index(type_id.index())),
                 }))
             }
             WType::Reference(inner, _span) => {

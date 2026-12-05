@@ -5,12 +5,7 @@ use mck::refin::{Boolean, RArray, RBitvector, RefinementDomain, RefinementValue}
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::iir::{
-    context::IContext,
-    func::{IFn, IFnDeclaration},
-    path::IIdent,
-    ty::IElementaryType,
-};
+use crate::iir::{context::IContext, func::IFn, path::IIdent, ty::IElementaryType};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct IMachine {
@@ -28,32 +23,15 @@ pub struct IMachine {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct IDescription {
     pub structs: IndexMap<IIdent, IStruct>,
+    pub fns: Vec<IFn>,
 }
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct IStructId(pub usize);
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct IStructDeclaration {
-    pub fields: IndexMap<IIdent, IElementaryType>,
-    pub fns: IndexMap<(ITrait, IIdent), IFnDeclaration>,
-}
+pub struct IStructId(usize);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct IStruct {
     pub fields: IndexMap<IIdent, IElementaryType>,
-    pub fns: IndexMap<(ITrait, IIdent), IFn>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ITrait {
-    Inherent,
-    Machine,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Default)]
-pub struct IImpl {
-    fns: IndexMap<IIdent, IFn>,
 }
 
 impl IMachine {
@@ -84,7 +62,7 @@ impl IMachine {
 impl IDescription {
     pub fn context(&self) -> IContext<'_> {
         IContext {
-            structs: Some(&self.structs),
+            description: Some(self),
         }
     }
 
@@ -96,11 +74,7 @@ impl IDescription {
     }
 
     pub fn fn_with_id(&self, id: IFnId) -> &IFn {
-        self.struct_with_id(id.struct_id)
-            .fns
-            .get_index(id.fn_index)
-            .expect("Call with given id should exist")
-            .1
+        &self.fns[id.index()]
     }
 }
 
@@ -151,18 +125,15 @@ impl IStruct {
 
         RefinementValue::Struct(result)
     }
+}
 
-    pub fn into_declaration(self) -> IStructDeclaration {
-        let fns = self
-            .fns
-            .into_iter()
-            .map(|func| (func.0, func.1.into_declaration()))
-            .collect();
+impl IStructId {
+    pub fn index(&self) -> usize {
+        self.0
+    }
 
-        IStructDeclaration {
-            fields: self.fields,
-            fns,
-        }
+    pub fn from_index(index: usize) -> Self {
+        Self(index)
     }
 }
 
@@ -173,13 +144,20 @@ impl Debug for IStructId {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct IFnId {
-    pub struct_id: IStructId,
-    pub fn_index: usize,
+pub struct IFnId(usize);
+
+impl IFnId {
+    pub fn index(&self) -> usize {
+        self.0
+    }
+
+    pub fn from_index(index: usize) -> Self {
+        Self(index)
+    }
 }
 
 impl Debug for IFnId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:?}::{}", self.struct_id, self.fn_index)
+        write!(f, "#{:?}", self.0)
     }
 }

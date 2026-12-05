@@ -19,14 +19,15 @@ impl super::FnLowerer<'_> {
         call: WExprHighCall<WTypeId>,
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
         match call {
-            WExprHighCall::Call(call) => self.lower_normal_call(left, call),
+            WExprHighCall::Call(call) => self.lower_normal_call(stmts, left, call),
             WExprHighCall::StdUnary(call) => self.lower_unary(call),
             WExprHighCall::StdBinary(call) => self.lower_binary(stmts, left, call),
         }
     }
 
     fn lower_normal_call(
-        &self,
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
         left: &WIdent,
         call: WCall<WTypeId>,
     ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
@@ -134,7 +135,9 @@ impl super::FnLowerer<'_> {
         }
 
         // must be a correct call due to the constraints placed
-        Ok(WExpr::Call(WExprLowCall::Call(call)))
+        // it returns a PanicResult, so we need to squash it
+        let expr = WExpr::Call(WExprLowCall::Call(call));
+        Ok(self.squash_panic_result(stmts, left, expr))
     }
 
     fn lower_unary(&self, call: WStdUnary) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
@@ -253,45 +256,50 @@ impl super::FnLowerer<'_> {
             },
         };
 
+        let mut expr = WExpr::Call(WExprLowCall::MckBinary(WMckBinary {
+            op,
+            a: arg_a,
+            b: arg_b,
+        }));
         if divrem {
             // the expr returns a PanicResult, replace panic if zero and return the actual result
-
-            let left_ty = self.ctx.new_panic_result_id(
-                *self
-                    .local_types
-                    .get(left)
-                    .expect("Left arg should be in local types"),
-            );
-
-            let panic_result = self.ident_creator.create_temporary_ident(span, left_ty);
-            stmts.push(WStmt::Assign(WStmtAssign {
-                left: panic_result.clone(),
-                right: WExpr::Call(WExprLowCall::MckBinary(WMckBinary {
-                    op,
-                    a: arg_a,
-                    b: arg_b,
-                })),
-            }));
-
-            stmts.extend(self.replace_panic_if_zero(
-                WExpr::Field(WExprField {
-                    base: panic_result.clone(),
-                    member: WIdent::new(String::from("panic"), span),
-                }),
-                span,
-            ));
-
-            Ok(WExpr::Field(WExprField {
-                base: panic_result,
-                member: WIdent::new(String::from("result"), span),
-            }))
-        } else {
-            Ok(WExpr::Call(WExprLowCall::MckBinary(WMckBinary {
-                op,
-                a: arg_a,
-                b: arg_b,
-            })))
+            expr = self.squash_panic_result(stmts, left, expr);
         }
+        Ok(expr)
+    }
+
+    fn squash_panic_result(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        left: &WIdent,
+        expr: WExpr<WTypeId, WExprLowCall<WTypeId>>,
+    ) -> WExpr<WTypeId, WExprLowCall<WTypeId>> {
+        let span = left.span();
+        let left_ty = self.ctx.new_panic_result_id(
+            *self
+                .local_types
+                .get(left)
+                .expect("Left arg should be in local types"),
+        );
+
+        let panic_result = self.ident_creator.create_temporary_ident(span, left_ty);
+        stmts.push(WStmt::Assign(WStmtAssign {
+            left: panic_result.clone(),
+            right: expr,
+        }));
+
+        stmts.extend(self.replace_panic_if_zero(
+            WExpr::Field(WExprField {
+                base: panic_result.clone(),
+                member: WIdent::new(String::from("panic"), span),
+            }),
+            span,
+        ));
+
+        WExpr::Field(WExprField {
+            base: panic_result,
+            member: WIdent::new(String::from("result"), span),
+        })
     }
 
     fn extract_widths(&self, left_ty: &WType) -> Vec<u32> {

@@ -12,7 +12,7 @@ use crate::{
 
 use machine_check_common::iir::{
     expr::{
-        call::{IExprCall, IMckNew, IPhi},
+        call::{ICall, IExprCall, IMckNew, IPhi},
         op::{IMckBinary, IMckExt, IMckUnary},
         IExpr, IExprField, IExprReference, IExprStruct,
     },
@@ -33,7 +33,21 @@ impl WExpr<ITypeId, WExprLowCall<ITypeId>> {
             }
             WExpr::Call(expr_call) => match expr_call {
                 WExprLowCall::Call(call) => {
-                    todo!("Call into IIR: {:?}", call)
+                    let fn_id = ctx
+                        .definitions()
+                        .function_id_by_path(call.fn_path.clone().without_generics())
+                        .expect("Call function should be present");
+                    let fn_id = ctx.iir_fn_id(fn_id);
+
+                    let args = call
+                        .args
+                        .into_iter()
+                        .map(|arg| {
+                            from_variable_map(arg, fn_data).expect("Arg should be in variable map")
+                        })
+                        .collect();
+
+                    IExpr::Call(IExprCall::Call(ICall { func: fn_id, args }))
                 }
                 WExprLowCall::MckUnary(unary) => {
                     let operand = from_variable_map(unary.operand, fn_data)?;
@@ -130,7 +144,7 @@ impl WExprField {
                     return unresolved_base();
                 };
 
-                let datatype_id = WDatatypeId::from_index(base_struct_id.0);
+                let datatype_id = WDatatypeId::from_index(base_struct_id.index());
 
                 let Some((_base_ty_path, WTypeDef::Struct(base_ty))) =
                     ctx.definitions().type_by_id(datatype_id)

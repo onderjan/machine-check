@@ -41,6 +41,13 @@ pub enum ErrorType {
 
     #[error("Shadowing generic '{0}'")]
     ShadowingGeneric(String),
+
+    #[error("No machines provided, one expected")]
+    NoMachine,
+    #[error("Multiple machines provided, one expected")]
+    MultipleMachines,
+    #[error("Machine functions not provided")]
+    MissingMachineFns,
 }
 
 #[derive(thiserror::Error, Debug, Clone)]

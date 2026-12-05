@@ -1,14 +1,20 @@
+use std::collections::BTreeMap;
+
 use indexmap::{IndexMap, IndexSet};
-use machine_check_common::{iir::ty::ITypeId, ir_common::IrMckBinaryOp, Signedness};
+use machine_check_common::{
+    iir::{description::IFnId, ty::ITypeId},
+    ir_common::IrMckBinaryOp,
+    Signedness,
+};
 
 use super::WTypedContext;
 use crate::{
     context::WLowContext,
     util::IdentCreator,
     wir::{
-        WBlock, WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnSignature, WIdent, WIfCondition,
-        WItemFn, WItemFnBody, WMckBinary, WMckNew, WNoIfPolarity, WSpan, WStmt, WStmtAssign,
-        WStmtIf, WTacLocal, WType, WTypeId, YLowered, YSsa, YTac,
+        WBlock, WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnId, WFnSignature, WIdent,
+        WIfCondition, WItemFn, WItemFnBody, WMckBinary, WMckNew, WNoIfPolarity, WSpan, WStmt,
+        WStmtAssign, WStmtIf, WTacLocal, WType, WTypeId, YLowered, YSsa, YTac,
     },
     Errors,
 };
@@ -80,14 +86,23 @@ impl WTypedContext {
             type_definitions.insert(type_path.clone(), type_def.clone().remap(&mut remap_fn));
         }
 
-        for fn_def in definitions.functions() {
+        let mut fn_map = BTreeMap::new();
+
+        let mut iir_fn_index = 0;
+
+        for (fn_id, fn_def) in definitions.functions().iter().enumerate() {
             let Some(fn_def) = fn_def else {
                 fn_definitions.push(None);
                 continue;
             };
 
+            fn_map.insert(WFnId::from_index(fn_id), IFnId::from_index(iir_fn_index));
+
             let fn_def = fn_def.clone().remap(&mut remap_fn);
             fn_definitions.push(Some(fn_def));
+
+            // only increment the index for non-placeholders
+            iir_fn_index += 1;
         }
 
         let low_types = low_types.into_iter().collect();
@@ -97,6 +112,7 @@ impl WTypedContext {
             definitions,
             low_types,
             self.panic_messages,
+            fn_map,
         ))
     }
 

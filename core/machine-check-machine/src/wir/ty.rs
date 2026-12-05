@@ -2,7 +2,7 @@ use std::fmt::Debug;
 
 use crate::wir::{WGenericPath, WSpan};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WTypeId(usize);
 
 impl WTypeId {

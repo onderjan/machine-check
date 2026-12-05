@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use machine_check_common::iir::{
-    description::{IDescription, IFnId, IMachine, IStructId, ITrait},
-    path::{IIdent, ISpan},
+    description::{IDescription, IFnId, IMachine, IStructId},
+    path::IIdent,
 };
 use proc_macro2::Span;
 use syn_path::path;
@@ -27,13 +27,21 @@ pub fn process_items(
     items: &mut Vec<Item>,
     panic_messages: &BTreeMap<u64, String>,
     iir: IDescription,
+    init_id: IFnId,
+    next_id: IFnId,
 ) -> Result<(), Error> {
     let mut added_items = Vec::new();
     for item in items.iter_mut() {
         match item {
             syn::Item::Impl(ref mut item_impl) => {
                 // add concrete traits for inputs, states, and machines
-                added_items.extend(process_item_impl(item_impl, panic_messages, &iir)?);
+                added_items.extend(process_item_impl(
+                    item_impl,
+                    panic_messages,
+                    &iir,
+                    init_id,
+                    next_id,
+                )?);
             }
             syn::Item::Struct(_) | syn::Item::Use(_) => {
                 // do nothing
@@ -49,6 +57,8 @@ pub fn process_item_impl(
     item_impl: &mut syn::ItemImpl,
     panic_messages: &BTreeMap<u64, String>,
     description_iir: &IDescription,
+    init_id: IFnId,
+    next_id: IFnId,
 ) -> Result<Vec<Item>, Error> {
     let mut concrete_impl = item_impl.clone();
     let Some((None, trait_path, _for_token)) = &mut concrete_impl.trait_ else {
@@ -141,7 +151,7 @@ pub fn process_item_impl(
     concrete_impl.items = vec![abstr_impl_item_type];
 
     let extract_struct_index = |ident| {
-        IStructId(
+        IStructId::from_index(
             description_iir
                 .structs
                 .get_index_of(ident)
@@ -151,35 +161,11 @@ pub fn process_item_impl(
 
     let machine = extract_struct_index(&machine_ident);
 
-    let init_id = description_iir
-        .struct_with_id(machine)
-        .fns
-        .get_index_of(&(
-            ITrait::Machine,
-            IIdent::new(String::from("init"), ISpan::Unspecified),
-        ))
-        .expect("Machine should have init function");
-
-    let next_id = description_iir
-        .struct_with_id(machine)
-        .fns
-        .get_index_of(&(
-            ITrait::Machine,
-            IIdent::new(String::from("next"), ISpan::Unspecified),
-        ))
-        .expect("Machine should have next function");
-
     // add MachineMisc trait implementation
     let machine_iir = IMachine {
         machine,
-        init: IFnId {
-            struct_id: machine,
-            fn_index: init_id,
-        },
-        next: IFnId {
-            struct_id: machine,
-            fn_index: next_id,
-        },
+        init: init_id,
+        next: next_id,
         input: extract_struct_index(&input_ident),
         param: extract_struct_index(&param_ident),
         state: extract_struct_index(&state_ident),

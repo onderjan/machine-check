@@ -8,7 +8,7 @@ use crate::wir::{
     WTypeId, YStage,
 };
 
-#[derive(Debug, Clone, Copy, Hash)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct WDatatypeId(usize);
 
 impl WDatatypeId {
@@ -21,8 +21,19 @@ impl WDatatypeId {
     }
 }
 
-#[derive(Debug, Clone, Copy, Hash)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct WFnId(usize);
+
+impl WFnId {
+    #[allow(dead_code)]
+    pub fn index(&self) -> usize {
+        self.0
+    }
+
+    pub fn from_index(index: usize) -> Self {
+        Self(index)
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct WDatatypeImpl<T: Clone> {
@@ -204,15 +215,19 @@ impl<Y: YStage> WDefinitions<Y> {
             .expect("Function by id should be available")
     }
 
-    pub fn function_by_path(&self, mut path: WPath) -> Option<&WItemFn<Y>> {
+    pub fn function_id_by_path(&self, mut path: WPath) -> Option<WFnId> {
         // pop the last path segment and find the datatype
         let last = path.segments.pop()?;
         let WTypeDef::Struct(datatype) = self.type_def(&path)? else {
             panic!("Cannot add impl fn to trait");
         };
         let inherent_impl = datatype.impls.get(&None)?;
-        let fn_id = inherent_impl.functions.get(&last)?;
-        Some(self.function_by_id(*fn_id))
+        inherent_impl.functions.get(&last).copied()
+    }
+
+    pub fn function_by_path(&self, path: WPath) -> Option<&WItemFn<Y>> {
+        let fn_id = self.function_id_by_path(path)?;
+        Some(self.function_by_id(fn_id))
     }
 
     pub fn type_by_id(&self, id: WDatatypeId) -> Option<(&WPath, &WTypeDef<Y::TypeId>)> {

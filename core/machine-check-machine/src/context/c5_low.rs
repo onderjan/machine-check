@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, fmt::Debug};
 use indexmap::IndexMap;
 use machine_check_common::{
     iir::{
-        description::{IDescription, IStruct, ITrait},
+        description::{IDescription, IFnId, IStruct},
         ty::{IElementaryType, IGeneralType, IType, ITypeId},
     },
     ir_common::IrReference,
@@ -16,7 +16,7 @@ use syn::{
 };
 
 use crate::{
-    wir::{WDatatypeId, WDefinitions, WItemImplTrait, WTypeDef, YIr},
+    wir::{WDatatypeId, WDefinitions, WFnId, WTypeDef, YIr},
     Error,
 };
 
@@ -29,6 +29,7 @@ pub struct WLowContext {
     definitions: WDefinitions<YIr>,
     types: Vec<IGeneralType>,
     panic_messages: BTreeMap<u64, String>,
+    fn_map: BTreeMap<WFnId, IFnId>,
 }
 
 impl WLowContext {
@@ -36,12 +37,21 @@ impl WLowContext {
         definitions: WDefinitions<YIr>,
         types: Vec<IGeneralType>,
         panic_messages: BTreeMap<u64, String>,
+        fn_map: BTreeMap<WFnId, IFnId>,
     ) -> Self {
         Self {
             definitions,
             types,
             panic_messages,
+            fn_map,
         }
+    }
+
+    pub fn iir_fn_id(&self, id: WFnId) -> IFnId {
+        *self
+            .fn_map
+            .get(&id)
+            .expect("IIR function id should be present")
     }
 
     pub fn definitions(&self) -> &WDefinitions<YIr> {
@@ -59,7 +69,7 @@ impl WLowContext {
             panic!("Definition type should be a struct");
         };
 
-        let def_id = WDatatypeId::from_index(struct_id.0);
+        let def_id = WDatatypeId::from_index(struct_id.index());
 
         let (_name, type_def) = self
             .definitions
@@ -200,7 +210,7 @@ impl WLowContext {
             IElementaryType::Struct(struct_id) => {
                 let Some((_path, WTypeDef::Struct(type_struct))) = self
                     .definitions
-                    .type_by_id(WDatatypeId::from_index(struct_id.0))
+                    .type_by_id(WDatatypeId::from_index(struct_id.index()))
                 else {
                     todo!("Not a struct");
                 };
@@ -315,36 +325,23 @@ impl WLowContext {
             };
             let item_struct = &struct_def.item;
             let mut fields = IndexMap::new();
-            let mut fns = IndexMap::new();
-
             for (field_name, field) in &item_struct.fields {
                 fields.insert(
                     field_name.clone().into_iir(),
                     self.id_elementary_type(field.ty),
                 );
             }
-
-            for (impl_trait, datatype_impl) in &struct_def.impls {
-                let trait_ = match impl_trait {
-                    None => ITrait::Inherent,
-                    Some(WItemImplTrait::Machine(_)) => ITrait::Machine,
-                };
-
-                for (_fn_name, fn_id) in &datatype_impl.functions {
-                    let func = self.definitions.function_by_id(*fn_id).clone();
-                    let func = func.into_iir(&self)?;
-
-                    fns.insert((trait_, func.signature.ident.clone()), func);
-                }
-            }
-
-            structs.insert(
-                item_struct.ident.clone().into_iir(),
-                IStruct { fields, fns },
-            );
+            structs.insert(item_struct.ident.clone().into_iir(), IStruct { fields });
         }
 
-        Ok(IDescription { structs })
+        let mut fns = Vec::new();
+
+        for func in self.definitions.functions().iter().flatten() {
+            let func = func.clone().into_iir(&self)?;
+            fns.push(func);
+        }
+
+        Ok(IDescription { structs, fns })
     }
 }
 
