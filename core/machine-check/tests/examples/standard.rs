@@ -40,7 +40,7 @@ fn exclusive_or() {
     // the property should hold, but it takes a long time without the equality domain
     test_example(
         "exclusive_or",
-        TestConfig::new_property("AG![xor_value == 0]").with_release(),
+        TestConfig::new_property("AG![xor_value.as_u64() == 0]").with_release(),
         r#"{"result":{"Ok":"True"},"stats":{"num_refinements":384,"num_generated_states":687,"num_final_states":64,"num_generated_transitions":8367,"num_final_transitions":4097,"inherent_panic_message":null}}"#,
     );
 }
@@ -74,7 +74,7 @@ fn mu_even() {
     // example property given
     test_example(
         "mu_even",
-        TestConfig::new_property("gfp![X, value == 0 && AX![AX![X]]]"),
+        TestConfig::new_property("gfp![X, value.as_u64() == 0 && AX![AX![X]]]"),
         r#"{"result":{"Ok":"True"},"stats":{"num_refinements":0,"num_generated_states":3,"num_final_states":2,"num_generated_transitions":3,"num_final_transitions":3,"inherent_panic_message":null}}"#,
     );
 }
@@ -93,7 +93,7 @@ fn mu_infinitely_often() {
     // whether p == 1 holds eventually forever (should not hold)
     test_example(
         "mu_infinitely_often",
-        TestConfig::new_property("AF![AG![p == 1]]"),
+        TestConfig::new_property("AF![AG![p.as_u64() == 1]]"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":1,"num_generated_states":8,"num_final_states":3,"num_generated_transitions":9,"num_final_transitions":5,"inherent_panic_message":null}}"#,
     );
 
@@ -102,7 +102,7 @@ fn mu_infinitely_often() {
     // "A linear translation from LTL to the first-order modal μ-calculus" page 6.
     test_example(
         "mu_infinitely_often",
-        TestConfig::new_property("lfp![X,gfp![Y, AX![X] || (p == 1 && AX![Y])]]"),
+        TestConfig::new_property("lfp![X,gfp![Y, AX![X] || (p.as_u64() == 1 && AX![Y])]]"),
         r#"{"result":{"Ok":"True"},"stats":{"num_refinements":1,"num_generated_states":8,"num_final_states":3,"num_generated_transitions":9,"num_final_transitions":5,"inherent_panic_message":null}}"#,
     );
 
@@ -111,7 +111,7 @@ fn mu_infinitely_often() {
     // this does not give us the demonstration of difference between AFAG and AFG
     test_example(
         "mu_infinitely_often",
-        TestConfig::new_property("gfp![Y, lfp![X, (p == 1 && EX![Y]) || EX![X]]]"),
+        TestConfig::new_property("gfp![Y, lfp![X, (p.as_u64() == 1 && EX![Y]) || EX![X]]]"),
         r#"{"result":{"Ok":"True"},"stats":{"num_refinements":1,"num_generated_states":8,"num_final_states":3,"num_generated_transitions":9,"num_final_transitions":5,"inherent_panic_message":null}}"#,
     );
 }
@@ -129,52 +129,52 @@ fn parametric() {
 
     test_example(
         "parametric",
-        TestConfig::new_property("AG![value == 0]"),
+        TestConfig::new_property("AG![value.as_u64() == 0]"),
         r#"{"result":{"Ok":"Dependent"},"stats":{"num_refinements":5,"num_generated_states":69,"num_final_states":33,"num_generated_transitions":96,"num_final_transitions":50,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("AG![value == 1]"),
+        TestConfig::new_property("AG![value.as_u64() == 1]"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":0,"num_generated_states":3,"num_final_states":2,"num_generated_transitions":3,"num_final_transitions":3,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("EF![as_unsigned(value) > 15]"),
+        TestConfig::new_property("EF![value.as_u64() > 15]"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":0,"num_generated_states":3,"num_final_states":2,"num_generated_transitions":3,"num_final_transitions":3,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("EF![as_unsigned(value) > 8]"),
+        TestConfig::new_property("EF![value.as_u64() > 8]"),
         r#"{"result":{"Ok":"Dependent"},"stats":{"num_refinements":30,"num_generated_states":115,"num_final_states":44,"num_generated_transitions":172,"num_final_transitions":88,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("EF![as_unsigned(value) >= 0]"),
+        TestConfig::new_property("EF![value.as_u64() >= 0]"),
         r#"{"result":{"Ok":"True"},"stats":{"num_refinements":0,"num_generated_states":3,"num_final_states":2,"num_generated_transitions":3,"num_final_transitions":3,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("AF![as_unsigned(value) > 0]"),
+        TestConfig::new_property("AF![value.as_u64() > 0]"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":64,"num_generated_states":368,"num_final_states":151,"num_generated_transitions":784,"num_final_transitions":287,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("EX![AF![as_unsigned(value) > 8]]"),
+        TestConfig::new_property("EX![AF![value.as_u64() > 8]]"),
         r#"{"result":{"Ok":"Dependent"},"stats":{"num_refinements":31,"num_generated_states":116,"num_final_states":44,"num_generated_transitions":174,"num_final_transitions":88,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("AF![as_unsigned(value) > 0]"),
+        TestConfig::new_property("AF![value.as_u64() > 0]"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":64,"num_generated_states":368,"num_final_states":151,"num_generated_transitions":784,"num_final_transitions":287,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("EU![value == 0, as_unsigned(value) >= 5]"),
+        TestConfig::new_property("EU![value.as_u64() == 0, value.as_u64() >= 5]"),
         r#"{"result":{"Ok":"Dependent"},"stats":{"num_refinements":21,"num_generated_states":109,"num_final_states":43,"num_generated_transitions":240,"num_final_transitions":70,"inherent_panic_message":null}}"#,
     );
     test_example(
         "parametric",
-        TestConfig::new_property("AU![value == 0, as_unsigned(value) >= 5]"),
+        TestConfig::new_property("AU![value.as_u64() == 0, value.as_u64() >= 5]"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":41,"num_generated_states":229,"num_final_states":107,"num_generated_transitions":380,"num_final_transitions":184,"inherent_panic_message":null}}"#,
     );
 }
@@ -194,7 +194,7 @@ fn recovery() {
     // recovery should not hold
     test_example(
         "recovery",
-        TestConfig::new_property("AG![EF![max_value == 0]]").with_release(),
+        TestConfig::new_property("AG![EF![max_value.as_u64() == 0]]").with_release(),
         r#"Reset input is disabled
 {"result":{"Ok":"False"},"stats":{"num_refinements":5,"num_generated_states":100,"num_final_states":64,"num_generated_transitions":157,"num_final_transitions":96,"inherent_panic_message":null}}"#,
     );
@@ -214,7 +214,7 @@ fn recovery() {
     // recovery should hold
     test_example(
         "recovery",
-        TestConfig::new_property("AG![EF![max_value == 0]]")
+        TestConfig::new_property("AG![EF![max_value.as_u64() == 0]]")
             .with_arg("--system-enable-reset")
             .with_release(),
         r#"Reset input is enabled
@@ -234,19 +234,19 @@ fn simple_risc() {
     // example properties given that should hold
     test_example(
         "simple_risc",
-        TestConfig::new_property("AF![reg[1] == 1 && as_unsigned(pc) < 3]"),
+        TestConfig::new_property("AF![reg[1].as_u64() == 1 && pc.as_u64() < 3]"),
         r#"{"result":{"Ok":"True"},"stats":{"num_refinements":0,"num_generated_states":12,"num_final_states":11,"num_generated_transitions":12,"num_final_transitions":12,"inherent_panic_message":null}}"#,
     );
 
     test_example(
         "simple_risc",
-        TestConfig::new_property("AF![reg[1] == 1 && as_unsigned(pc) < 3]").with_release(),
+        TestConfig::new_property("AF![reg[1].as_u64() == 1 && pc.as_u64() < 3]").with_release(),
         r#"{"result":{"Ok":"True"},"stats":{"num_refinements":0,"num_generated_states":12,"num_final_states":11,"num_generated_transitions":12,"num_final_transitions":12,"inherent_panic_message":null}}"#,
     );
 
     test_example(
         "simple_risc",
-        TestConfig::new_property("AG![as_unsigned(pc) <= 9]")
+        TestConfig::new_property("AG![pc.as_u64() <= 9]")
             .with_arg("--strategy")
             .with_arg("decay")
             .with_release(),

@@ -19,7 +19,7 @@ fn misc_freerun() {
     // fixed from 0.6.1 onwards, as witnessed by this test.
     test_example(
         "misc_freerun",
-        TestConfig::new_property("AG![lfp![X,gfp![Y, AX![X] || (value == 0 && AX![Y])]]]")
+        TestConfig::new_property("AG![lfp![X,gfp![Y, AX![X] || (value.as_u64() == 0 && AX![Y])]]]")
             .with_arg("--strategy")
             .with_arg("decay"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":12,"num_generated_states":22,"num_final_states":4,"num_generated_transitions":22,"num_final_transitions":5,"inherent_panic_message":null}}"#,
@@ -38,7 +38,7 @@ fn misc_array() {
     // Ensure that markings are correctly propagated back through new_filled.
     test_example(
         "misc_array",
-        TestConfig::new_property("AG![array[0] == 0xCAFE]"),
+        TestConfig::new_property("AG![array[0].as_u64() == 0xCAFE]"),
         r#"{"result":{"Ok":"False"},"stats":{"num_refinements":1,"num_generated_states":6,"num_final_states":4,"num_generated_transitions":7,"num_final_transitions":6,"inherent_panic_message":null}}"#,
     );
 }
