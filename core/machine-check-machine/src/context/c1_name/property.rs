@@ -12,7 +12,6 @@ use syn::{
 
 use crate::{
     context::c1_name::{macros::expand_property_macros, WNameContext},
-    util::path_matches_global_names,
     wir::{WExprProperty, WExprSubproperty, WExprSubpropertyFunc},
     Errors,
 };
@@ -96,36 +95,6 @@ pub fn expand_property<D>(
         rewrite_visitor.visit_expr_mut(&mut subproperty_func.expr);
     }
 
-    // KLUDGE: expand as_unsigned and as_signed to the Bitvector functions
-    struct Visitor;
-
-    impl VisitMut for Visitor {
-        fn visit_expr_call_mut(&mut self, expr_call: &mut syn::ExprCall) {
-            if let Expr::Path(expr_path) = &mut *expr_call.func {
-                let is_as_unsigned =
-                    path_matches_global_names(&expr_path.path, &["machine_check", "as_unsigned"]);
-                let is_as_signed =
-                    path_matches_global_names(&expr_path.path, &["machine_check", "as_signed"]);
-
-                if is_as_unsigned || is_as_signed {
-                    expr_path.path = if is_as_unsigned {
-                        syn::parse_quote!(::machine_check::Bitvector::as_unsigned)
-                    } else {
-                        syn::parse_quote!(::machine_check::Bitvector::as_signed)
-                    };
-                }
-            }
-
-            syn::visit_mut::visit_expr_call_mut(self, expr_call);
-        }
-    }
-
-    for subproperty in &mut property.subproperties {
-        if let WExprSubproperty::Expr(subproperty_func) = subproperty {
-            Visitor.visit_expr_mut(&mut subproperty_func.expr)
-        }
-    }
-
     Ok(property)
 }
 
@@ -192,7 +161,7 @@ fn property_use_map(span: Span) -> IndexMap<Ident, Path> {
     use_map
 }
 
-const PROPERTY_USE_MACHINE_CHECK: [&str; 17] = [
+const PROPERTY_USE_MACHINE_CHECK: [&str; 15] = [
     "Bitvector",
     "Unsigned",
     "Signed",
@@ -208,6 +177,4 @@ const PROPERTY_USE_MACHINE_CHECK: [&str; 17] = [
     "EF",
     "ER",
     "EU",
-    "as_signed",
-    "as_unsigned",
 ];
