@@ -101,7 +101,7 @@ impl WOuterContext {
                             || const_param.ty != u32_ty
                         {
                             return Err(Errors::single(Error::unsupported_syn_construct(
-                                "Unsupported const param",
+                                "Const param kind",
                                 &const_param,
                             )));
                         }
@@ -303,7 +303,7 @@ impl WOuterContext {
                         || const_param.ty != u32_ty
                     {
                         return Err(Errors::single(Error::unsupported_syn_construct(
-                            "Unsupported const param",
+                            "Const param kind",
                             &const_param,
                         )));
                     }

@@ -15,7 +15,7 @@ pub enum ErrorType {
     MacroError(String),
     #[error("{0}")]
     MacroParseError(syn::Error),
-    #[error("machine-check: {0}")]
+    #[error("machine-check: {0} not supported")]
     UnsupportedConstruct(String),
     #[error("machine-check: {0}")]
     IllegalConstruct(String),

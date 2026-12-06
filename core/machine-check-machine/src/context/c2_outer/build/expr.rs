@@ -275,7 +275,7 @@ impl RightExprFolder<'_, '_, '_> {
         for segment in &fn_path.segments {
             if !segment.arguments.is_none() {
                 return Err(Error::unsupported_construct(
-                    "Unexpected generics",
+                    "Generics here",
                     WSpan::from_syn(segment),
                 ));
             };
