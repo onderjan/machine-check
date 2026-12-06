@@ -7,7 +7,7 @@ use syn::{
     spanned::Spanned,
     visit_mut::VisitMut,
     Expr::{self},
-    Ident, Path, PathArguments, PathSegment, Token,
+    ExprPath, Ident, Path, PathArguments, PathSegment, Token,
 };
 
 use crate::{
@@ -55,6 +55,47 @@ pub fn expand_property<D>(
         }
     }
 
+    // rename the fixed-point variables from original names to __mck_subproperty_N
+    // as expected by the rest of the property pipeline
+
+    for property_index in 0..property.subproperties.len() {
+        // only subproperty functions need to be considered for renaming
+        if !matches!(
+            property.subproperties[property_index],
+            WExprSubproperty::Expr(_)
+        ) {
+            continue;
+        }
+
+        let mut next = Some(property_index);
+        let mut rewrite_visitor = RewriteVisitor {
+            map: IndexMap::new(),
+        };
+        while let Some(current) = next {
+            let property = &property.subproperties[current];
+            if let WExprSubproperty::FixedPoint(fixed_point) = property {
+                // remember that the variable ident should be rewritten
+                // but do not override an already existing rewrite
+                if !rewrite_visitor
+                    .map
+                    .contains_key(fixed_point.variable.name())
+                {
+                    let subproperty_name = format!("__mck_subproperty_{}", current);
+                    rewrite_visitor
+                        .map
+                        .insert(fixed_point.variable.name().to_string(), subproperty_name);
+                }
+            }
+            next = property.parent();
+        }
+        // rewrite the property according to the map
+        let WExprSubproperty::Expr(subproperty_func) = &mut property.subproperties[property_index]
+        else {
+            panic!("Subproperty should have been ensured a function");
+        };
+        rewrite_visitor.visit_expr_mut(&mut subproperty_func.expr);
+    }
+
     // KLUDGE: convert as_unsigned and as_signed to Into
     struct Visitor;
 
@@ -84,7 +125,34 @@ pub fn expand_property<D>(
     }
 
     Ok(property)
-    //property_from_exprs(ctx, globals, property)
+}
+
+struct RewriteVisitor {
+    map: IndexMap<String, String>,
+}
+
+impl VisitMut for RewriteVisitor {
+    fn visit_expr_mut(&mut self, expr: &mut syn::Expr) {
+        if let Expr::Path(ExprPath {
+            attrs: _,
+            qself: None,
+            path,
+        }) = expr
+        {
+            if path.leading_colon.is_none()
+                && path.segments.len() == 1
+                && path.segments[0].arguments.is_none()
+            {
+                let ident = &mut path.segments[0].ident;
+                // ident, try to rewrite
+                if let Some(replacement) = self.map.get(&ident.to_string()) {
+                    *ident = Ident::new(replacement, ident.span())
+                }
+            }
+        }
+
+        syn::visit_mut::visit_expr_mut(self, expr);
+    }
 }
 
 pub fn resolve_property_use(
