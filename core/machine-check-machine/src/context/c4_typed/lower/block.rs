@@ -133,10 +133,8 @@ impl super::FnLowerer<'_> {
                     ConcreteBitvector::new(value, RBound::new(64)),
                 ))))
             }
-            _ => {
-                // TODO: process Boolean literals
-                panic!("Cannot process literal {:?}", expr_lit.lit)
-            }
+            syn::Lit::Bool(lit_bool) => Ok(WExpr::Call(WExprLowCall::BooleanNew(lit_bool.value))),
+            _ => Err(Error::unsupported_syn_construct("Literal", &expr_lit.lit)),
         }
     }
 }

@@ -315,9 +315,9 @@ impl LocalVisitor<'_> {
                     self.process_ident(element);
                 }
             },
-            /*WExprLowCall::BooleanNew(_) => {
+            WExprLowCall::BooleanNew(_) => {
                 // no ident, do nothing
-            }*/
+            }
             WExprLowCall::MckUnary(call) => {
                 self.process_ident(&mut call.operand);
             }

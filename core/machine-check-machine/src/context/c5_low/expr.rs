@@ -82,6 +82,7 @@ impl WExpr<ITypeId, WExprLowCall<ITypeId>> {
                         IMckNew::BitvectorArray(ir_type_array, element)
                     }
                 })),
+                WExprLowCall::BooleanNew(value) => IExpr::Call(IExprCall::BooleanNew(value)),
                 WExprLowCall::Phi(phi) => {
                     let condition = from_variable_map(phi.condition, fn_data)?;
                     let left = from_variable_map(phi.then_ident, fn_data)?;

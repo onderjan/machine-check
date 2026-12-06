@@ -4,8 +4,8 @@ use std::fmt::Debug;
 use syn::{
     punctuated::Punctuated,
     token::{Comma, Paren},
-    Expr, ExprCall, ExprLit, ExprPath, Ident, Lit, LitInt, Path, PathArguments, PathSegment, Token,
-    Type,
+    Expr, ExprCall, ExprLit, ExprPath, Ident, Lit, LitBool, LitInt, Path, PathArguments,
+    PathSegment, Token, Type,
 };
 
 use crate::{
@@ -22,7 +22,7 @@ pub enum WExprLowCall<T: Clone> {
     MckBinary(WMckBinary),
     MckExt(WMckExt),
     MckNew(WMckNew),
-    //    BooleanNew(bool),
+    BooleanNew(bool),
     StdClone(WIdent),
     /*ArrayRead(WArrayRead),
     ArrayWrite(WArrayWrite),*/
@@ -97,9 +97,9 @@ pub struct WArrayWrite {
 pub const MCK_HIGH_BITVECTOR_NEW: &str = "::machine_check::Bitvector::new";
 pub const MCK_HIGH_UNSIGNED_NEW: &str = "::machine_check::Unsigned::new";
 pub const MCK_HIGH_SIGNED_NEW: &str = "::machine_check::Signed::new";
-pub const MCK_HIGH_BITVECTOR_ARRAY_NEW: &str = "::machine_check::BitvectorArray::new_filled";
+pub const MCK_HIGH_BITVECTOR_ARRAY_NEW: &str = "::machine_check::BitvectorArray::new_filled";*/
 
-pub const BOOLEAN_NEW: &str = "::mck::forward::Boolean::new";*/
+pub const BOOLEAN_NEW: &str = "::mck::forward::Boolean::new";
 
 pub const MCK_UEXT: &str = "::mck::forward::Ext::uext";
 pub const MCK_SEXT: &str = "::mck::forward::Ext::sext";
@@ -217,7 +217,14 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WExprLowCall<T> {
                     }
                 }
             }
-            //WExprLowCall::BooleanNew(value) => todo!("value"),
+            WExprLowCall::BooleanNew(value) => (
+                BOOLEAN_NEW.to_string(),
+                Punctuated::<Expr, Comma>::from_iter([Expr::Lit(ExprLit {
+                    attrs: vec![],
+                    lit: Lit::Bool(LitBool { value, span }),
+                })]),
+            ),
+
             WExprLowCall::StdClone(ident) => (
                 STD_CLONE.to_string(),
                 Punctuated::<Expr, Comma>::from_iter([create_expr_ident(ident.into())]),
@@ -353,6 +360,7 @@ impl WExprLowCall<WTypeId> {
             WExprLowCall::MckBinary(call) => WExprLowCall::MckBinary(call),
             WExprLowCall::MckExt(call) => WExprLowCall::MckExt(call),
             WExprLowCall::MckNew(call) => WExprLowCall::MckNew(call),
+            WExprLowCall::BooleanNew(call) => WExprLowCall::BooleanNew(call),
             WExprLowCall::StdClone(call) => WExprLowCall::StdClone(call),
             WExprLowCall::Phi(call) => WExprLowCall::Phi(call),
             WExprLowCall::PhiTaken(call) => WExprLowCall::PhiTaken(call),
