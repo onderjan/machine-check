@@ -13,10 +13,12 @@ impl WInferenceContext {
             self.infer_fn(fn_index)?;
         }
 
-        let types: IndexMap<_, _> = IndexMap::from_iter(
-            (0..self.types.len()).map(|type_id| (type_id, &self.types[type_id])),
-        );
-        eprintln!("Inferred types: {:#?}", types);
+        if log::log_enabled!(log::Level::Trace) {
+            let types: IndexMap<_, _> = IndexMap::from_iter(
+                (0..self.types.len()).map(|type_id| (type_id, &self.types[type_id])),
+            );
+            log::trace!("Inferred types: {:#?}", types);
+        }
 
         self.into_total()
     }
@@ -25,7 +27,7 @@ impl WInferenceContext {
         let Some(item_fn) = &self.definitions.functions()[fn_index] else {
             return Ok(());
         };
-        eprintln!("Inferring on {:#?}", item_fn);
+        log::trace!("Inferring on {:#?}", item_fn);
 
         let variables = item_fn.variables();
 
@@ -42,8 +44,6 @@ impl WInferenceContext {
             if i >= MAX_ITERATIONS {
                 panic!("Too many inference iterations");
             }
-
-            //eprintln!("Inference iteration #{i}");
 
             self.unify_fn(fn_index)?;
 
@@ -63,7 +63,7 @@ impl WInferenceContext {
                 break;
             }
         }
-        eprintln!("Inference fixpoint reached after {} iterations", i);
+        log::trace!("Inference fixpoint reached after {} iterations", i);
 
         Ok(())
     }

@@ -1768,6 +1768,7 @@ name = "machine-check-machine"
 version = "0.8.0-alpha.1"
 dependencies = [
  "indexmap",
+ "log",
  "machine-check-bitmask-switch",
  "machine-check-common",
  "mck",
