@@ -1,6 +1,8 @@
 use machine_check_common::ir_common::{IrMckBinaryOp, IrMckUnaryOp, IrStdBinaryOp, IrStdUnaryOp};
 use std::fmt::Debug;
-use syn::{punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprPath, Type};
+use syn::{
+    punctuated::Punctuated, token::Paren, Expr, ExprCall, ExprMethodCall, ExprPath, Token, Type,
+};
 
 use crate::{
     util::{create_expr_ident, create_expr_path, fill_turbofish, path_matches_global_names},
@@ -20,8 +22,16 @@ pub struct WCall<T: Clone> {
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub struct WMethodCall {
+    pub receiver: WIdent,
+    pub method: WIdent,
+    pub args: Vec<WIdent>,
+}
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum WExprHighCall<T: Clone> {
     Call(WCall<T>),
+    MethodCall(WMethodCall),
     StdUnary(WStdUnary),
     StdBinary(WStdBinary),
 }
@@ -86,6 +96,31 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WCall<T> {
     }
 }
 
+impl<T: Clone> IntoTypedSyn<T, Expr> for WMethodCall {
+    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
+        let receiver = self.receiver.into_typed_syn(type_fn);
+        let method = self.method.to_syn();
+
+        let args = Punctuated::from_iter(
+            self.args
+                .into_iter()
+                .map(|ident| create_expr_ident(ident.into())),
+        );
+
+        let span = self.method.span().first();
+
+        Expr::MethodCall(ExprMethodCall {
+            attrs: Vec::new(),
+            receiver: Box::new(receiver),
+            dot_token: Token![.](span),
+            method,
+            turbofish: None,
+            paren_token: Default::default(),
+            args,
+        })
+    }
+}
+
 fn construct_call_fn_path<T: Clone>(fn_operand: String) -> WGenericPath<T> {
     let span = WSpan::call_site();
     let without_leading = fn_operand
@@ -116,6 +151,7 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WExprHighCall<T> {
                 let operation = call.op.to_string();
                 (operation, vec![call.a, call.b])
             }
+            WExprHighCall::MethodCall(method_call) => return method_call.into_typed_syn(type_fn),
         };
         let fn_path = construct_call_fn_path(fn_operand);
         WCall { fn_path, args }.into_typed_syn(type_fn)

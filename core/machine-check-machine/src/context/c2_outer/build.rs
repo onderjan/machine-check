@@ -169,19 +169,13 @@ impl FunctionFolder<'_> {
         })
     }
 
-    pub fn build_expr_as_ident(&mut self, expr: Expr) -> Result<WIdent, Error> {
+    pub fn build_expr_as_ident(&mut self, expr: Expr) -> Result<WIdent, Errors> {
         let expr_span = WSpan::from_syn(&expr);
         let Expr::Path(expr_path) = expr else {
-            return Err(Error::unsupported_syn_construct(
-                "Non-path expression",
-                &expr,
-            ));
+            return Err(Error::unsupported_syn_construct("Non-path expression", &expr).into());
         };
         if expr_path.qself.is_some() {
-            return Err(Error::unsupported_syn_construct(
-                "Qualified self",
-                &expr_path,
-            ));
+            return Err(Error::unsupported_syn_construct("Qualified self", &expr_path).into());
         }
 
         let path = self
@@ -203,10 +197,7 @@ impl FunctionFolder<'_> {
                 }
             }
         }
-        Err(Error::unsupported_construct(
-            "Non-ident expression",
-            expr_span,
-        ))
+        Err(Error::unsupported_construct("Non-ident expression", expr_span).into())
     }
 
     pub fn lookup_local_ident(&self, ident: &WIdent) -> Option<&WIdent> {

@@ -5,8 +5,9 @@ use machine_check_common::{
 
 use crate::{
     wir::{
-        WCall, WExpr, WExprField, WExprHighCall, WExprLowCall, WIdent, WMckBinary, WMckExt,
-        WMckNew, WMckUnary, WStdBinary, WStdUnary, WStmt, WStmtAssign, WType, WTypeId, YLowered,
+        WCall, WExpr, WExprField, WExprHighCall, WExprLowCall, WGenericPathSegment, WIdent,
+        WMckBinary, WMckExt, WMckNew, WMckUnary, WMethodCall, WStdBinary, WStdUnary, WStmt,
+        WStmtAssign, WType, WTypeId, YLowered,
     },
     Error, ErrorType,
 };
@@ -41,7 +42,38 @@ impl super::FnLowerer<'_> {
             WExprHighCall::Call(call) => self.lower_normal_call(stmts, left, call),
             WExprHighCall::StdUnary(call) => self.lower_unary(call),
             WExprHighCall::StdBinary(call) => self.lower_binary(stmts, left, call),
+            WExprHighCall::MethodCall(call) => self.lower_method_call(stmts, left, call),
         }
+    }
+
+    fn lower_method_call(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        left: &WIdent,
+        call: WMethodCall,
+    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+        // dereference the receiver type first
+        let mut receiver_ty = self.local_type(&call.receiver);
+        while let WType::Reference(inner, _) = receiver_ty {
+            receiver_ty = self.ctx.wir_type(inner)
+        }
+
+        // only inherent methods are supported
+        // so we lower simply by rewriting to <receiver path>.<method>
+        let WType::Path(mut fn_path) = receiver_ty else {
+            panic!("Dereferenced receiver type should be a path");
+        };
+        fn_path.segments.push(WGenericPathSegment {
+            ident: call.method,
+            generics: None,
+        });
+
+        // the receiver must be added as the first argument
+        let mut args = vec![call.receiver];
+        args.extend(call.args);
+
+        // lower as a normal call
+        self.lower_normal_call(stmts, left, WCall { fn_path, args })
     }
 
     fn lower_normal_call(

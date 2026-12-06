@@ -3,7 +3,7 @@ use std::str::FromStr;
 use machine_check_common::ir_common::{IrStdBinaryOp, IrStdUnaryOp};
 use syn::{
     punctuated::Punctuated, token::Comma, Expr, ExprBinary, ExprCall, ExprField, ExprIndex,
-    ExprReference, ExprStruct, ExprUnary, Member, Path, TypePath, UnOp,
+    ExprMethodCall, ExprReference, ExprStruct, ExprUnary, Member, Path, TypePath, UnOp,
 };
 use syn_path::path;
 
@@ -13,10 +13,10 @@ use crate::{
     wir::{
         WArrayBaseExpr, WBlock, WCall, WExpr, WExprField, WExprHighCall, WExprLit, WExprReference,
         WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent, WInferenceType,
-        WMacroableStmt, WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType,
-        WTypeId, YTac,
+        WMacroableStmt, WMethodCall, WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign,
+        WStmtIf, WType, WTypeId, YTac,
     },
-    Error, ErrorType,
+    Error, ErrorType, Errors,
 };
 
 impl FunctionFolder<'_> {
@@ -24,7 +24,7 @@ impl FunctionFolder<'_> {
         &mut self,
         expr: Expr,
         stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
         RightExprFolder {
             fn_folder: self,
             stmts,
@@ -36,7 +36,7 @@ impl FunctionFolder<'_> {
         &mut self,
         expr: Expr,
         stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<WIdent, Error> {
+    ) -> Result<WIdent, Errors> {
         {
             RightExprFolder {
                 fn_folder: self,
@@ -56,11 +56,14 @@ impl RightExprFolder<'_, '_, '_> {
     pub fn build_right_expr(
         &mut self,
         expr: Expr,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
         Ok(match expr {
             Expr::Call(expr_call) => {
                 WIndexedExpr::NonIndexed(WExpr::Call(self.build_right_expr_call(expr_call)?))
             }
+            Expr::MethodCall(method_call) => WIndexedExpr::NonIndexed(WExpr::Call(
+                self.build_right_expr_method_call(method_call)?,
+            )),
             Expr::Field(expr_field) => {
                 WIndexedExpr::NonIndexed(WExpr::Field(self.build_right_expr_field(expr_field)?))
             }
@@ -100,25 +103,25 @@ impl RightExprFolder<'_, '_, '_> {
                 // just fold the inside
                 self.build_right_expr(*expr_group.expr)?
             }
-            _ => return Err(Error::unsupported_syn_construct("Expression kind", &expr)),
+            _ => return Err(Error::unsupported_syn_construct("Expression kind", &expr).into()),
         })
     }
 
     fn build_right_expr_call(
         &mut self,
         expr_call: ExprCall,
-    ) -> Result<WExprHighCall<WTypeId>, Error> {
+    ) -> Result<WExprHighCall<WTypeId>, Errors> {
         let Expr::Path(expr_path) = &*expr_call.func else {
-            return Err(Error::unsupported_syn_construct(
-                "Non-path function operand",
-                &expr_call,
-            ));
+            return Err(
+                Error::unsupported_syn_construct("Non-path function operand", &expr_call).into(),
+            );
         };
         if expr_path.qself.is_some() {
             return Err(Error::unsupported_syn_construct(
                 "Qualified self in function operand",
                 &expr_path,
-            ));
+            )
+            .into());
         }
 
         let fn_path = &expr_path.path;
@@ -158,7 +161,8 @@ impl RightExprFolder<'_, '_, '_> {
                 return Err(Error::unsupported_syn_construct(
                     "Local ident as function operand",
                     &fn_path,
-                ));
+                )
+                .into());
             }
         }
 
@@ -174,13 +178,45 @@ impl RightExprFolder<'_, '_, '_> {
             wir_fn_path
         };
 
-        let mut args = Vec::new();
-        for arg in expr_call.args {
-            args.push(self.force_ident(arg)?);
-        }
+        let args = Errors::flat_result(
+            expr_call
+                .args
+                .into_iter()
+                .map(|arg| self.force_ident(arg))
+                .collect(),
+        )?;
 
         Ok(WExprHighCall::Call(WCall {
             fn_path: wir_fn_path,
+            args,
+        }))
+    }
+
+    fn build_right_expr_method_call(
+        &mut self,
+        method_call: ExprMethodCall,
+    ) -> Result<WExprHighCall<WTypeId>, Errors> {
+        if method_call.turbofish.is_some() {
+            return Err(
+                Error::unsupported_syn_construct("Turbofish in method call", &method_call).into(),
+            );
+        }
+
+        // unlike normal calls, the receiver here is an expression, force it to ident
+        let receiver = self.force_ident(*method_call.receiver)?;
+        let method = WIdent::from_syn_ident(method_call.method);
+
+        let args = Errors::flat_result(
+            method_call
+                .args
+                .into_iter()
+                .map(|arg| self.force_ident(arg))
+                .collect(),
+        )?;
+
+        Ok(WExprHighCall::MethodCall(WMethodCall {
+            receiver,
+            method,
             args,
         }))
     }
@@ -190,7 +226,7 @@ impl RightExprFolder<'_, '_, '_> {
         op: IrStdUnaryOp,
         fn_path: &Path,
         args: Punctuated<Expr, Comma>,
-    ) -> Result<WExprHighCall<WTypeId>, Error> {
+    ) -> Result<WExprHighCall<WTypeId>, Errors> {
         Self::assure_nongeneric_fn_path(fn_path)?;
         let operand = self.parse_single_ident_arg(args)?;
         Ok(WExprHighCall::StdUnary(WStdUnary { op, operand }))
@@ -201,18 +237,19 @@ impl RightExprFolder<'_, '_, '_> {
         op: IrStdBinaryOp,
         fn_path: &Path,
         args: Punctuated<Expr, Comma>,
-    ) -> Result<WExprHighCall<WTypeId>, Error> {
+    ) -> Result<WExprHighCall<WTypeId>, Errors> {
         Self::assure_nongeneric_fn_path(fn_path)?;
         let (a, b) = self.parse_two_ident_args(args)?;
         Ok(WExprHighCall::StdBinary(WStdBinary { op, a, b }))
     }
 
-    fn parse_single_ident_arg(&mut self, args: Punctuated<Expr, Comma>) -> Result<WIdent, Error> {
+    fn parse_single_ident_arg(&mut self, args: Punctuated<Expr, Comma>) -> Result<WIdent, Errors> {
         if args.len() != 1 {
             return Err(Error::new(
                 ErrorType::IllegalConstruct(String::from("Exactly 1 argument expected")),
                 WSpan::from_syn(&args),
-            ));
+            )
+            .into());
         };
         self.force_ident(args.into_iter().next().unwrap())
     }
@@ -220,12 +257,13 @@ impl RightExprFolder<'_, '_, '_> {
     fn parse_two_ident_args(
         &mut self,
         args: Punctuated<Expr, Comma>,
-    ) -> Result<(WIdent, WIdent), Error> {
+    ) -> Result<(WIdent, WIdent), Errors> {
         if args.len() != 2 {
             return Err(Error::new(
                 ErrorType::IllegalConstruct(String::from("Exactly 2 arguments expected")),
                 WSpan::from_syn(&args),
-            ));
+            )
+            .into());
         };
         let mut iter = args.into_iter();
         let a = self.force_ident(iter.next().unwrap())?;
@@ -245,7 +283,7 @@ impl RightExprFolder<'_, '_, '_> {
         Ok(())
     }
 
-    fn build_right_expr_field(&mut self, expr_field: ExprField) -> Result<WExprField, Error> {
+    fn build_right_expr_field(&mut self, expr_field: ExprField) -> Result<WExprField, Errors> {
         let base = self.fn_folder.build_expr_as_ident(*expr_field.base)?;
         let member = Self::extract_member(expr_field.member)?;
         Ok(WExprField { base, member })
@@ -254,18 +292,20 @@ impl RightExprFolder<'_, '_, '_> {
     fn build_right_expr_struct(
         &mut self,
         expr_struct: ExprStruct,
-    ) -> Result<WExprStruct<WTypeId>, Error> {
+    ) -> Result<WExprStruct<WTypeId>, Errors> {
         if expr_struct.qself.is_some() {
             return Err(Error::unsupported_construct(
                 "Quantified self",
                 WSpan::from_syn(&expr_struct),
-            ));
+            )
+            .into());
         }
         if expr_struct.rest.is_some() {
             return Err(Error::unsupported_construct(
                 "Struct expressions with base",
                 WSpan::from_syn(&expr_struct.rest),
-            ));
+            )
+            .into());
         }
 
         let mut args = Vec::new();
@@ -290,7 +330,7 @@ impl RightExprFolder<'_, '_, '_> {
     fn build_right_expr_reference(
         &mut self,
         expr_reference: ExprReference,
-    ) -> Result<WExprReference, Error> {
+    ) -> Result<WExprReference, Errors> {
         Ok(match *expr_reference.expr {
             Expr::Path(expr_path) => {
                 WExprReference::Ident(self.fn_folder.build_expr_as_ident(Expr::Path(expr_path))?)
@@ -306,7 +346,8 @@ impl RightExprFolder<'_, '_, '_> {
                 return Err(Error::unsupported_construct(
                     "Expression kind inside reference",
                     WSpan::from_syn(&expr_reference.expr),
-                ))
+                )
+                .into())
             }
         })
     }
@@ -314,7 +355,7 @@ impl RightExprFolder<'_, '_, '_> {
     fn build_right_expr_index(
         &mut self,
         expr_index: ExprIndex,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
         let array_base = match *expr_index.expr {
             Expr::Path(expr_path) => {
                 WArrayBaseExpr::Ident(self.fn_folder.build_expr_as_ident(Expr::Path(expr_path))?)
@@ -331,7 +372,8 @@ impl RightExprFolder<'_, '_, '_> {
                 return Err(Error::unsupported_construct(
                     "Expression kind as array base",
                     WSpan::from_syn(&expr_index.expr),
-                ))
+                )
+                .into())
             }
         };
         let index_ident = self.force_ident(*expr_index.index)?;
@@ -349,7 +391,7 @@ impl RightExprFolder<'_, '_, '_> {
         }
     }
 
-    fn force_ident(&mut self, expr: Expr) -> Result<WIdent, Error> {
+    fn force_ident(&mut self, expr: Expr) -> Result<WIdent, Errors> {
         // try to fold the expression as ident first
         if let Ok(ident) = self.fn_folder.build_expr_as_ident(expr.clone()) {
             return Ok(ident);
@@ -357,7 +399,7 @@ impl RightExprFolder<'_, '_, '_> {
         self.move_through_temp(expr)
     }
 
-    fn move_through_temp(&mut self, expr: Expr) -> Result<WIdent, Error> {
+    fn move_through_temp(&mut self, expr: Expr) -> Result<WIdent, Errors> {
         let expr_span = WSpan::from_syn(&expr);
         // process the expression first before moving it through temporary
         let expr = match expr {
@@ -391,7 +433,7 @@ impl RightExprFolder<'_, '_, '_> {
         Ok(tmp_ident)
     }
 
-    fn force_assign_to_temp(&mut self, expr: Expr) -> Result<WIdent, Error> {
+    fn force_assign_to_temp(&mut self, expr: Expr) -> Result<WIdent, Errors> {
         // create a temporary variable
         let expr_span = WSpan::from_syn(&expr);
         let tmp_ident = self
@@ -413,21 +455,17 @@ impl RightExprFolder<'_, '_, '_> {
     fn build_unary(
         &mut self,
         expr_unary: ExprUnary,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
         let path = match expr_unary.op {
             syn::UnOp::Deref(_) => {
-                return Err(Error::unsupported_syn_construct(
-                    "Dereference",
-                    &expr_unary.op,
-                ))
+                return Err(Error::unsupported_syn_construct("Dereference", &expr_unary.op).into())
             }
             syn::UnOp::Not(_) => path!(::std::ops::Not::not),
             syn::UnOp::Neg(_) => path!(::std::ops::Neg::neg),
             _ => {
-                return Err(Error::unsupported_syn_construct(
-                    "Unary operator",
-                    &expr_unary.op,
-                ));
+                return Err(
+                    Error::unsupported_syn_construct("Unary operator", &expr_unary.op).into(),
+                );
             }
         };
         // construct the call
@@ -442,7 +480,7 @@ impl RightExprFolder<'_, '_, '_> {
     fn build_binary(
         &mut self,
         expr_binary: ExprBinary,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
         let call_func = match expr_binary.op {
             syn::BinOp::Add(_) => path!(::std::ops::Add::add),
             syn::BinOp::Sub(_) => path!(::std::ops::Sub::sub),
@@ -479,13 +517,13 @@ impl RightExprFolder<'_, '_, '_> {
                 return Err(Error::unsupported_syn_construct(
                     "Assignment operators",
                     &expr_binary.op,
-                ))
+                )
+                .into())
             }
             _ => {
-                return Err(Error::unsupported_syn_construct(
-                    "Binary operator",
-                    &expr_binary.op,
-                ))
+                return Err(
+                    Error::unsupported_syn_construct("Binary operator", &expr_binary.op).into(),
+                )
             }
         };
 
@@ -506,7 +544,7 @@ impl RightExprFolder<'_, '_, '_> {
         is_and: bool,
         left: Expr,
         right: Expr,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Error> {
+    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
         let left = self.force_ident(left)?;
         let right = self.force_ident(right)?;
 

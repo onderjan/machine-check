@@ -152,6 +152,9 @@ impl WTypedContext {
         };
 
         let mut local_types = IndexMap::new();
+        for input in &signature.inputs {
+            local_types.insert(input.ident.clone(), input.ty);
+        }
         for local in &body.locals {
             local_types.insert(local.ident.clone(), local.ty);
         }

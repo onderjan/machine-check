@@ -67,7 +67,7 @@ impl<'a> super::FunctionFolder<'a> {
                 match self.force_right_expr_to_ident(result_expr, &mut pre_return_stmts) {
                     Ok(ident) => Some(ident),
                     Err(err) => {
-                        errors.push(Errors::single(err));
+                        errors.push(err);
                         // the None value will never propagate out of the function
                         None
                     },

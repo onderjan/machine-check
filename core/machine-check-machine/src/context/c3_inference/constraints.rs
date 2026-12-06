@@ -5,8 +5,9 @@ use machine_check_common::ir_common::IrStdBinaryOp;
 
 use crate::{
     wir::{
-        WBlock, WCall, WExpr, WExprHighCall, WGenericLocation, WIdent, WIndexedExpr, WIndexedIdent,
-        WInferenceType, WMacroableStmt, WSpan, WStmtAssign, WType, WTypeDef, WTypeId, YTac,
+        WBlock, WCall, WExpr, WExprHighCall, WGenericLocation, WGenericPathSegment, WIdent,
+        WIndexedExpr, WIndexedIdent, WInferenceType, WMacroableStmt, WMethodCall, WSpan,
+        WStmtAssign, WType, WTypeDef, WTypeId, YTac,
     },
     Error, ErrorType,
 };
@@ -74,7 +75,6 @@ impl super::WInferenceContext {
                 let base_ty = get_type(variables, &expr_field.base)?;
                 // TODO: this should be in fixpoint to work with inference well
                 let mut base_ty = &self.types[base_ty.index()];
-
                 while let WInferenceType::Inferred(WType::Reference(ty, _span)) = base_ty {
                     base_ty = &self.types[ty.index()];
                 }
@@ -161,6 +161,9 @@ impl super::WInferenceContext {
                     return Ok(result);
                 }
                 self.resolve_normal_call_constraint(fn_index, variables, left_ty, call)
+            }
+            WExprHighCall::MethodCall(method_call) => {
+                self.resolve_method_constraint(fn_index, variables, left_ty, method_call)
             }
             WExprHighCall::StdUnary(unary) => {
                 // both not and neg return the same type as the operand
@@ -257,6 +260,65 @@ impl super::WInferenceContext {
                 *entry
             }
         })
+    }
+
+    fn resolve_method_constraint(
+        &mut self,
+        fn_index: usize,
+        variables: &BTreeMap<WIdent, WTypeId>,
+        left_ty: WTypeId,
+        method_call: &WMethodCall,
+    ) -> Result<bool, Error> {
+        // look up the dereferenced receiver type
+        let receiver_ty = get_type(variables, &method_call.receiver)?;
+        let mut receiver_ty = &self.types[receiver_ty.index()];
+        while let WInferenceType::Inferred(WType::Reference(ty, _span)) = receiver_ty {
+            receiver_ty = &self.types[ty.index()];
+        }
+
+        let WInferenceType::Inferred(receiver_ty) = receiver_ty else {
+            // receiver type not determined yet
+            return Ok(false);
+        };
+
+        // we currently only support methods on path receivers
+        let WType::Path(receiver_path) = receiver_ty else {
+            return Err(Error::new(
+                ErrorType::UnsupportedConstruct(String::from("Non-path method receiver type")),
+                method_call.method.span(),
+            ));
+        };
+
+        // construct the non-generic function path and look it up
+        let mut fn_path = receiver_path.clone();
+        fn_path.segments.push(WGenericPathSegment {
+            ident: method_call.method.clone(),
+            generics: None,
+        });
+
+        if self
+            .definitions
+            .function_id_by_path(fn_path.clone().without_generics())
+            .is_some()
+        {
+            // found it, construct the corresponding non-method call
+            // the actual receiver will be added as the first argument
+
+            let mut args = vec![method_call.receiver.clone()];
+            args.extend(method_call.args.iter().cloned());
+
+            let call = WCall { fn_path, args };
+
+            return self.resolve_normal_call_constraint(fn_index, variables, left_ty, &call);
+        };
+
+        // TODO: resolve trait methods
+        Err(Error::new(
+            ErrorType::UnsupportedConstruct(String::from(
+                "Method call without defined inherent function",
+            )),
+            method_call.method.span(),
+        ))
     }
 
     fn resolve_normal_call_constraint(
