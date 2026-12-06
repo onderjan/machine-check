@@ -80,13 +80,35 @@ impl FunctionFolder<'_> {
     pub fn fold(mut self, item: WItemFn<YBuild>) -> Result<WItemFn<YTac>, Errors> {
         let visibility = item.visibility;
         let scope_id = 1;
-        let outer_scope = FunctionScope {
+        let mut outer_scope = FunctionScope {
             local_map: IndexMap::new(),
         };
-        self.scopes.push(outer_scope);
-        self.next_scope_id = scope_id + 1;
 
         let mut signature = item.signature;
+
+        // rename the inputs in the signature and add them to local map
+        // this prevents extraneous warnings like unused argument
+
+        for input in &mut signature.inputs {
+            // "self" is special, must remain "self"
+            let prev_ident = if input.ident.name() != "self" {
+                let new_ident = WIdent::new(
+                    format!("__mck_arg_{}", input.ident.name()),
+                    input.ident.span(),
+                );
+                std::mem::replace(&mut input.ident, new_ident)
+            } else {
+                input.ident.clone()
+            };
+
+            outer_scope
+                .local_map
+                .insert(prev_ident, input.ident.clone());
+        }
+
+        // add the scope
+        self.scopes.push(outer_scope);
+        self.next_scope_id = scope_id + 1;
 
         let Some(body) = item.body.0 else {
             return Ok(WItemFn {
