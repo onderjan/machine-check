@@ -8,7 +8,8 @@ use mck::{
     misc::CBound,
 };
 
-use crate::{traits::Ext, Bitvector, Signed};
+use super::{Bitvector, Signed};
+use crate::traits::Ext;
 
 ///
 /// Unsigned bitvector.
@@ -27,6 +28,21 @@ impl<const W: u32> Unsigned<W> {
     ///
     pub fn new(value: u64) -> Self {
         Unsigned(concr::UnsignedBitvector::new(value, CBound::<W>))
+    }
+
+    /// Removes the signedness information.
+    pub fn cast_bitvector(self) -> Bitvector<W> {
+        Bitvector(self.0.cast_bitvector())
+    }
+
+    /// Reinterprets as a signed bitvector.
+    pub fn cast_signed(self) -> Signed<W> {
+        Signed(self.0.cast_bitvector().as_signed())
+    }
+
+    /// Converts to [`u64`], zero-extending to 64 bits.
+    pub fn as_u64(self) -> u64 {
+        self.0.to_u64()
     }
 }
 // --- BITWISE OPERATIONS ---

@@ -33,6 +33,18 @@ pub fn base_items() -> Vec<Item> {
             impl<const W: u32> Bitvector<W> {
                 #[machine_check_internal]
                 pub fn new(value: u64) -> Self {}
+
+                #[machine_check_internal]
+                pub fn as_unsigned(self) -> Unsigned<W> {}
+
+                #[machine_check_internal]
+                pub fn as_signed(self) -> Signed<W> {}
+
+                #[machine_check_internal]
+                pub fn as_u64(self) -> u64 {}
+
+                #[machine_check_internal]
+                pub fn as_i64(self) -> i64 {}
             }
 
             #[machine_check_internal]
@@ -41,6 +53,15 @@ pub fn base_items() -> Vec<Item> {
             impl<const W: u32> Unsigned<W> {
                 #[machine_check_internal]
                 pub fn new(value: u64) -> Self {}
+
+                #[machine_check_internal]
+                pub fn cast_bitvector(self) -> Bitvector<W> {}
+
+                #[machine_check_internal]
+                pub fn cast_signed(self) -> Signed<W> {}
+
+                #[machine_check_internal]
+                pub fn as_u64(self) -> u64 {}
             }
 
             #[machine_check_internal]
@@ -49,6 +70,15 @@ pub fn base_items() -> Vec<Item> {
             impl<const W: u32> Signed<W> {
                 #[machine_check_internal]
                 pub fn new(value: i64) -> Self {}
+
+                #[machine_check_internal]
+                pub fn cast_bitvector(self) -> Bitvector<W> {}
+
+                #[machine_check_internal]
+                pub fn cast_unsigned(self) -> Unsigned<W> {}
+
+                #[machine_check_internal]
+                pub fn as_i64(self) -> i64 {}
             }
 
             #[machine_check_internal]

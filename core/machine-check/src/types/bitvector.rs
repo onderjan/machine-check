@@ -9,7 +9,7 @@ use mck::{
     misc::CBound,
 };
 
-use crate::{Signed, Unsigned};
+use super::{Signed, Unsigned};
 
 /// Bitvector without signedness information.
 ///
@@ -27,6 +27,26 @@ impl<const W: u32> Bitvector<W> {
     /// Panics if the value does not fit into the type.
     pub fn new(value: u64) -> Self {
         Bitvector(concr::Bitvector::new(value, CBound::<W>))
+    }
+
+    /// Interprets the bitvector as unsigned.
+    pub fn as_unsigned(self) -> Unsigned<W> {
+        Unsigned(self.0.as_unsigned())
+    }
+
+    /// Interprets the bitvector as signed.
+    pub fn as_signed(self) -> Signed<W> {
+        Signed(self.0.as_signed())
+    }
+
+    /// Converts to [`u64`], zero-extending to 64 bits.
+    pub fn as_u64(self) -> u64 {
+        self.0.to_u64()
+    }
+
+    /// Converts to [`i64`], sign-extending to 64 bits.
+    pub fn as_i64(self) -> i64 {
+        self.0.to_i64()
     }
 }
 // --- BITWISE OPERATIONS ---

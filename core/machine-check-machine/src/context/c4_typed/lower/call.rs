@@ -11,6 +11,25 @@ use crate::{
     Error, ErrorType,
 };
 
+const CONVERT_MOVE: [[&str; 3]; 6] = [
+    ["machine_check", "Bitvector", "as_unsigned"],
+    ["machine_check", "Bitvector", "as_signed"],
+    ["machine_check", "Unsigned", "cast_bitvector"],
+    ["machine_check", "Unsigned", "cast_signed"],
+    ["machine_check", "Signed", "cast_bitvector"],
+    ["machine_check", "Signed", "cast_unsigned"],
+];
+
+const CONVERT_U64: [[&str; 3]; 2] = [
+    ["machine_check", "Bitvector", "as_u64"],
+    ["machine_check", "Unsigned", "as_u64"],
+];
+
+const CONVERT_I64: [[&str; 3]; 2] = [
+    ["machine_check", "Bitvector", "as_i64"],
+    ["machine_check", "Signed", "as_i64"],
+];
+
 impl super::FnLowerer<'_> {
     pub fn lower_call(
         &mut self,
@@ -50,6 +69,38 @@ impl super::FnLowerer<'_> {
             return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
                 signed: is_signed_new,
                 width: widths[0],
+                from: call.args[0].clone(),
+            })));
+        }
+
+        if CONVERT_MOVE
+            .iter()
+            .any(|segments| call.fn_path.matches_absolute(segments))
+        {
+            // Bitvector, Unsigned, Signed have become the same lowered Bitvector type
+            // just move
+            return Ok(WExpr::Move(call.args[0].clone()));
+        }
+
+        let convert64 = if CONVERT_U64
+            .iter()
+            .any(|segments| call.fn_path.matches_absolute(segments))
+        {
+            Some(false)
+        } else if CONVERT_I64
+            .iter()
+            .any(|segments| call.fn_path.matches_absolute(segments))
+        {
+            Some(true)
+        } else {
+            None
+        };
+
+        if let Some(signed) = convert64 {
+            // extend to 64 bits with the given signedness
+            return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
+                signed,
+                width: 64,
                 from: call.args[0].clone(),
             })));
         }

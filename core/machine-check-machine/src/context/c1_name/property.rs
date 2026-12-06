@@ -96,7 +96,7 @@ pub fn expand_property<D>(
         rewrite_visitor.visit_expr_mut(&mut subproperty_func.expr);
     }
 
-    // KLUDGE: convert as_unsigned and as_signed to Into
+    // KLUDGE: expand as_unsigned and as_signed to the Bitvector functions
     struct Visitor;
 
     impl VisitMut for Visitor {
@@ -109,12 +109,14 @@ pub fn expand_property<D>(
 
                 if is_as_unsigned || is_as_signed {
                     expr_path.path = if is_as_unsigned {
-                        syn::parse_quote!(::std::convert::Into::<::machine_check::Unsigned>::into)
+                        syn::parse_quote!(::machine_check::Bitvector::as_unsigned)
                     } else {
-                        syn::parse_quote!(::std::convert::Into::<::machine_check::Signed>::into)
+                        syn::parse_quote!(::machine_check::Bitvector::as_signed)
                     };
                 }
             }
+
+            syn::visit_mut::visit_expr_call_mut(self, expr_call);
         }
     }
 
