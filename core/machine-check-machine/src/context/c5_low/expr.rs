@@ -20,7 +20,7 @@ use machine_check_common::iir::{
     variable::IVarId,
 };
 
-impl WExpr<ITypeId, WExprLowCall<ITypeId>> {
+impl WExpr<ITypeId> {
     pub(super) fn into_iir(
         self,
         ctx: &WLowContext,

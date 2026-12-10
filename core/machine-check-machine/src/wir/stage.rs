@@ -4,9 +4,8 @@ use machine_check_common::iir::ty::ITypeId;
 use syn::{Block, Expr, Local, Path, Stmt, Type};
 
 use crate::wir::{
-    IntoTypedSyn, WExpr, WExprHighCall, WExprLowCall, WIdent, WIndexedExpr, WIndexedIdent,
-    WItemFnBody, WItemImplTrait, WMacroableStmt, WOptItemFnBody, WOptSynBlock, WSsaLocal, WStmt,
-    WTacLocal, WTypeId,
+    IntoTypedSyn, WExpr, WHighExpr, WIdent, WItemFnBody, WItemImplTrait, WMacroableStmt,
+    WOptItemFnBody, WOptSynBlock, WPlace, WSsaLocal, WStmt, WTacLocal, WTypeId,
 };
 
 pub trait YStage: Clone + PartialEq + Eq + Debug {
@@ -33,8 +32,8 @@ impl YStage for YBuild {
 
     type FnBody = WOptSynBlock;
     type Stmt = WMacroableStmt<YTac>;
-    type AssignLeft = WIndexedIdent;
-    type AssignRight = WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>;
+    type AssignLeft = WPlace;
+    type AssignRight = WHighExpr<WTypeId>;
     type IfPolarity = WNoIfPolarity;
 }
 
@@ -48,8 +47,8 @@ impl YStage for YTac {
 
     type FnBody = WOptItemFnBody<YTac>;
     type Stmt = WMacroableStmt<YTac>;
-    type AssignLeft = WIndexedIdent;
-    type AssignRight = WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>;
+    type AssignLeft = WPlace;
+    type AssignRight = WHighExpr<WTypeId>;
     type IfPolarity = WNoIfPolarity;
 }
 
@@ -64,7 +63,7 @@ impl YStage for YLowered {
     type FnBody = WItemFnBody<YLowered>;
     type Stmt = WStmt<YLowered>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
+    type AssignRight = WExpr<WTypeId>;
     type IfPolarity = WNoIfPolarity;
 }
 
@@ -79,7 +78,7 @@ impl YStage for YSsa {
     type FnBody = WItemFnBody<YSsa>;
     type Stmt = WStmt<YSsa>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<WTypeId, WExprLowCall<WTypeId>>;
+    type AssignRight = WExpr<WTypeId>;
     type IfPolarity = WNoIfPolarity;
 }
 
@@ -94,7 +93,7 @@ impl YStage for YIr {
     type FnBody = WItemFnBody<YIr>;
     type Stmt = WStmt<YIr>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<ITypeId, WExprLowCall<ITypeId>>;
+    type AssignRight = WExpr<ITypeId>;
     type IfPolarity = WNoIfPolarity;
 }
 

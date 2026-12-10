@@ -260,7 +260,7 @@ impl FnLowerer<'_> {
     #[must_use]
     fn replace_panic_if_zero(
         &mut self,
-        panic_expr: WExpr<WTypeId, WExprLowCall<WTypeId>>,
+        panic_expr: WExpr<WTypeId>,
         span: WSpan,
     ) -> Vec<WStmt<YLowered>> {
         // assign to the panic variable if it is currently zero
@@ -339,7 +339,7 @@ impl FnLowerer<'_> {
     }
 }
 
-fn create_panic_call(val: u64) -> WExpr<WTypeId, WExprLowCall<WTypeId>> {
+fn create_panic_call(val: u64) -> WExpr<WTypeId> {
     WExpr::Call(WExprLowCall::MckNew(WMckNew::Bitvector(
         ConcreteBitvector::new(val, RBound::new(32)),
     )))

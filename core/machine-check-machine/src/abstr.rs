@@ -8,8 +8,8 @@ use crate::{
     context::WLowContext,
     util::create_angle_bracketed_path_arguments,
     wir::{
-        IntoTypedSyn, WExpr, WExprLowCall, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WPath,
-        WSpan, WSsaLocal, WStmt, WTypeDef, YIfPolarity, YIr, YStage,
+        IntoTypedSyn, WExpr, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WPath, WSpan,
+        WSsaLocal, WStmt, WTypeDef, YIfPolarity, YIr, YStage,
     },
 };
 
@@ -26,7 +26,7 @@ impl YStage for YAbstr {
     type FnBody = WItemFnBody<YAbstr>;
     type Stmt = WStmt<YAbstr>;
     type AssignLeft = WIdent;
-    type AssignRight = WExpr<ITypeId, WExprLowCall<ITypeId>>;
+    type AssignRight = WExpr<ITypeId>;
     type IfPolarity = YAbstrIfPolarity;
 }
 

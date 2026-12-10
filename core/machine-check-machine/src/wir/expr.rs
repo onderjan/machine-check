@@ -1,20 +1,31 @@
+use machine_check_common::iir::ty::ITypeId;
 use proc_macro2::Span;
 use std::fmt::Debug;
 use syn::{
-    punctuated::Punctuated,
-    token::{Brace, Bracket},
-    Expr, ExprField, ExprIndex, ExprLit, ExprReference, ExprStruct, ExprUnary, FieldValue, Index,
-    Lit, Token, Type, TypePath,
+    punctuated::Punctuated, spanned::Spanned, token::Brace, Expr, ExprField, ExprLit,
+    ExprReference, ExprStruct, ExprUnary, FieldValue, Index, Lit, Token, Type, TypePath,
 };
 
-use crate::util::{create_expr_ident, fill_turbofish};
+use crate::{
+    util::{create_expr_ident, fill_turbofish},
+    wir::{place::WPlace, WExprHighCall, WExprLowCall, WTypeId},
+};
 
 use super::{IntoTypedSyn, WIdent};
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub enum WExpr<T, CF: IntoTypedSyn<T, Expr>> {
+pub enum WHighExpr<T: Clone> {
+    Place(WPlace),
+    Reference { place: WPlace },
+    Call(WExprHighCall<T>),
+    Struct(WExprStruct<T>),
+    Lit(WExprLit),
+}
+
+#[derive(Clone, Hash, PartialEq, Eq)]
+pub enum WExpr<T: Clone> {
     Move(WIdent),
-    Call(CF),
+    Call(WExprLowCall<T>),
     Field(WExprField),
     Struct(WExprStruct<T>),
     Reference(WExprReference),
@@ -45,25 +56,26 @@ pub enum WExprReference {
     Field(WExprField),
 }
 
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub enum WIndexedExpr<T, CF: IntoTypedSyn<T, Expr>> {
-    Indexed(WArrayBaseExpr, WIdent),
-    NonIndexed(WExpr<T, CF>),
+impl WExpr<WTypeId> {
+    pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WExpr<ITypeId> {
+        match self {
+            WExpr::Move(ident) => WExpr::Move(ident),
+            WExpr::Call(call) => WExpr::Call(call.remap(remap_fn)),
+            WExpr::Field(expr) => WExpr::Field(WExprField {
+                base: expr.base,
+                member: expr.member,
+            }),
+            WExpr::Struct(expr) => WExpr::Struct(WExprStruct {
+                ty: remap_fn(expr.ty),
+                fields: expr.fields,
+            }),
+            WExpr::Reference(expr) => WExpr::Reference(expr),
+            WExpr::Lit(expr) => WExpr::Lit(expr),
+        }
+    }
 }
 
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub enum WArrayBaseExpr {
-    Ident(WIdent),
-    Field(WExprField),
-}
-
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub enum WIndexedIdent {
-    Indexed(WIdent, WIdent),
-    NonIndexed(WIdent),
-}
-
-impl<T, CF: IntoTypedSyn<T, Expr>> IntoTypedSyn<T, Expr> for WExpr<T, CF> {
+impl<T: Clone> IntoTypedSyn<T, Expr> for WExpr<T> {
     fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         let span = Span::call_site();
         match self {
@@ -156,47 +168,28 @@ fn into_member(member_ident: WIdent) -> syn::Member {
     })
 }
 
-impl<T, CF: IntoTypedSyn<T, Expr>> IntoTypedSyn<T, Expr> for WIndexedExpr<T, CF> {
+impl<T: Clone> IntoTypedSyn<T, Expr> for WHighExpr<T> {
     fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
         match self {
-            WIndexedExpr::Indexed(array, index) => {
-                let array = match array {
-                    WArrayBaseExpr::Ident(ident) => ident.into_typed_syn(type_fn),
-                    WArrayBaseExpr::Field(field) => Expr::Field(ExprField {
-                        attrs: Vec::new(),
-                        base: Box::new(field.base.into_typed_syn(type_fn)),
-                        dot_token: Token![.](index.span().first()),
-                        member: syn::Member::Named(field.member.into()),
-                    }),
-                };
-                indexed_ident(array, index.into_typed_syn(type_fn))
+            WHighExpr::Place(place) => place.into_typed_syn(type_fn),
+            WHighExpr::Call(expr) => expr.into_typed_syn(type_fn),
+            WHighExpr::Struct(expr) => WExpr::Struct(expr).into_typed_syn(type_fn),
+            WHighExpr::Lit(expr) => WExpr::Lit(expr).into_typed_syn(type_fn),
+            WHighExpr::Reference { place } => {
+                let place = place.into_typed_syn(type_fn);
+                let span = place.span();
+                Expr::Reference(ExprReference {
+                    attrs: Vec::new(),
+                    and_token: Token![&](span),
+                    mutability: None,
+                    expr: Box::new(place),
+                })
             }
-
-            WIndexedExpr::NonIndexed(expr) => expr.into_typed_syn(type_fn),
-        }
-    }
-}
-impl<T> IntoTypedSyn<T, Expr> for WIndexedIdent {
-    fn into_typed_syn(self, type_fn: &impl Fn(T) -> Type) -> Expr {
-        match self {
-            WIndexedIdent::Indexed(array, index) => {
-                indexed_ident(array.into_typed_syn(type_fn), index.into_typed_syn(type_fn))
-            }
-            WIndexedIdent::NonIndexed(ident) => ident.into_typed_syn(type_fn),
         }
     }
 }
 
-fn indexed_ident(array: Expr, index: Expr) -> Expr {
-    Expr::Index(ExprIndex {
-        attrs: Vec::new(),
-        expr: Box::new(array),
-        bracket_token: Bracket::default(),
-        index: Box::new(index),
-    })
-}
-
-impl<T: Debug, CF: IntoTypedSyn<T, Expr> + Debug> Debug for WExpr<T, CF> {
+impl<T: Clone + Debug> Debug for WExpr<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Move(ident) => ident.fmt(f),
@@ -212,6 +205,34 @@ impl<T: Debug, CF: IntoTypedSyn<T, Expr> + Debug> Debug for WExpr<T, CF> {
             }
             Self::Reference(inner) => write!(f, "&{:?}", inner),
             Self::Lit(WExprLit { lit, negated }) => {
+                if *negated {
+                    write!(f, "-")?;
+                }
+
+                lit.fmt(f)
+            }
+        }
+    }
+}
+
+impl<T: Clone + Debug> Debug for WHighExpr<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WHighExpr::Place(place) => place.fmt(f),
+            WHighExpr::Reference { place } => {
+                f.write_str("&")?;
+                place.fmt(f)
+            }
+            WHighExpr::Call(call) => call.fmt(f),
+            WHighExpr::Struct(s) => {
+                s.ty.fmt(f)?;
+                let mut franz = f.debug_map();
+                for (field_name, field_value) in &s.fields {
+                    franz.entry(field_name, field_value);
+                }
+                franz.finish()
+            }
+            WHighExpr::Lit(WExprLit { lit, negated }) => {
                 if *negated {
                     write!(f, "-")?;
                 }

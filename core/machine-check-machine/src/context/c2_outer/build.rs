@@ -1,12 +1,12 @@
 use indexmap::IndexMap;
-use syn::Expr;
+use syn::{spanned::Spanned, Block, Expr, Stmt, Token};
 
 use crate::{
     context::{lexical::WLexicalContext, WInferenceContext, WOuterContext},
     util::IdentCreator,
     wir::{
-        WFnArg, WIdent, WItemFn, WItemFnBody, WOptItemFnBody, WSpan, WTacLocal, WTypeId, YBuild,
-        YTac,
+        WBlock, WFnArg, WIdent, WItemFn, WItemFnBody, WMacroableStmt, WOptItemFnBody, WSpan,
+        WTacLocal, WTypeId, YBuild, YTac,
     },
     Error, Errors,
 };
@@ -53,6 +53,7 @@ impl WOuterContext {
                 scopes: Vec::new(),
                 local_types: IndexMap::new(),
                 next_scope_id: 0,
+                next_unique_id: 0,
                 optional_params,
                 added_params: IndexMap::new(),
             }
@@ -72,6 +73,7 @@ struct FunctionFolder<'a> {
     local_types: IndexMap<WIdent, WTypeId>,
     scopes: Vec<FunctionScope>,
     next_scope_id: u32,
+    next_unique_id: u64,
     optional_params: IndexMap<WIdent, WTypeId>,
     added_params: IndexMap<WIdent, WTypeId>,
 }
@@ -169,7 +171,7 @@ impl FunctionFolder<'_> {
         })
     }
 
-    pub fn build_expr_as_ident(&mut self, expr: Expr) -> Result<WIdent, Errors> {
+    pub fn require_ident(&mut self, expr: Expr) -> Result<WIdent, Errors> {
         let expr_span = WSpan::from_syn(&expr);
         let Expr::Path(expr_path) = expr else {
             return Err(Error::unsupported_syn_construct("Non-path expression", &expr).into());
@@ -209,24 +211,108 @@ impl FunctionFolder<'_> {
         None
     }
 
-    pub fn add_local_ident(&mut self, scope_id: u32, original_ident: WIdent, ty: WTypeId) {
+    pub fn add_local_ident(
+        &mut self,
+        scope_id: u32,
+        original_ident: WIdent,
+        ty: WTypeId,
+    ) -> WIdent {
         let locally_unique_ident = self.add_scoped_ident(scope_id, original_ident);
-        self.local_types.insert(locally_unique_ident, ty);
-    }
-
-    fn add_scoped_ident(&mut self, scope_id: u32, original_ident: WIdent) -> WIdent {
-        let locally_unique_ident = original_ident.mck_prefixed(&format!("scope_{}_0", scope_id));
-        self.add_unique_scoped_ident(original_ident, locally_unique_ident.clone());
+        self.local_types.insert(locally_unique_ident.clone(), ty);
         locally_unique_ident
     }
 
-    fn add_unique_scoped_ident(&mut self, original_ident: WIdent, locally_unique_ident: WIdent) {
+    fn add_scoped_ident(&mut self, scope_id: u32, original_ident: WIdent) -> WIdent {
+        // make the ident locally unique
+        let unique_ident =
+            original_ident.mck_prefixed(&format!("scope_{}_{}", scope_id, self.next_unique_id));
+        self.next_unique_id += 1;
         let our_scope = self
             .scopes
             .last_mut()
             .expect("There should be a last local scope when adding ident");
         our_scope
             .local_map
-            .insert(original_ident, locally_unique_ident.clone());
+            .insert(original_ident, unique_ident.clone());
+        unique_ident
     }
+
+    pub fn build_block(&mut self, block: Block) -> Result<(WBlock<YTac>, Option<WIdent>), Errors> {
+        // push a local scope
+        let scope_id = self.next_scope_id;
+        self.next_scope_id = self
+            .next_scope_id
+            .checked_add(1)
+            .expect("Scope id should not overflow");
+        self.scopes.push(FunctionScope {
+            local_map: IndexMap::new(),
+        });
+
+        let mut orig_stmts = block.stmts;
+
+        let result_expr = if let Some(last_stmt) = orig_stmts.pop() {
+            if let Stmt::Expr(last_expr, None) = last_stmt {
+                if matches!(last_expr, Expr::Block(_) | Expr::If(_)) {
+                    // blocks and if conditions do not support returns now
+                    // so we can re-push it converted to statement
+                    // this avoids needing to add a semicolon if it is the last in the block
+                    let span = last_expr.span();
+                    orig_stmts.push(Stmt::Expr(last_expr, Some(Token![;](span))));
+                    None
+                } else {
+                    // is a result expression
+                    Some(last_expr)
+                }
+            } else {
+                // is not an expression, push back
+                orig_stmts.push(last_stmt);
+                None
+            }
+        } else {
+            None
+        };
+
+        let mut expr_folder = ExprFolder {
+            fn_folder: self,
+            stmts: Vec::new(),
+        };
+
+        let mut errors = Vec::new();
+
+        for orig_stmt in orig_stmts {
+            match expr_folder.build_stmt(scope_id, orig_stmt) {
+                Ok(()) => {}
+                Err(err) => errors.push(err),
+            }
+        }
+
+        let return_ident =
+            // has a return statement
+            if let Some(result_expr) = result_expr {
+                match expr_folder.force_ident(result_expr) {
+                    Ok(ident) => Some(ident),
+                    Err(err) => {
+                        errors.push(err);
+                        // the None value will never propagate out of the function
+                        None
+                    },
+                }
+            } else {
+                None
+            };
+
+        Errors::errors_vec_to_result(errors)?;
+
+        let stmts = expr_folder.stmts;
+
+        // pop the local scope, it should exist
+        assert!(self.scopes.pop().is_some());
+
+        Ok((WBlock { stmts }, return_ident))
+    }
+}
+
+struct ExprFolder<'a, 'b> {
+    fn_folder: &'a mut FunctionFolder<'b>,
+    stmts: Vec<WMacroableStmt<YTac>>,
 }

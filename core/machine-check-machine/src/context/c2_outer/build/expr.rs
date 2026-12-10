@@ -2,109 +2,113 @@ use std::str::FromStr;
 
 use machine_check_common::ir_common::{IrStdBinaryOp, IrStdUnaryOp};
 use syn::{
-    punctuated::Punctuated, token::Comma, Expr, ExprBinary, ExprCall, ExprField, ExprIndex,
-    ExprMethodCall, ExprReference, ExprStruct, ExprUnary, Member, Path, TypePath, UnOp,
+    punctuated::Punctuated, token::Comma, Expr, ExprBinary, ExprCall, ExprMethodCall, ExprStruct,
+    ExprUnary, Member, Path, TypePath, UnOp,
 };
 use syn_path::path;
 
 use crate::{
-    context::{c2_outer::build::FunctionFolder, lexical::WLexicalContext},
+    context::{c2_outer::build::ExprFolder, lexical::WLexicalContext},
     util::{create_expr_call, create_expr_ident, create_expr_path, ArgType},
     wir::{
-        WArrayBaseExpr, WBlock, WCall, WExpr, WExprField, WExprHighCall, WExprLit, WExprReference,
-        WExprStruct, WIdent, WIfCondition, WIndexedExpr, WIndexedIdent, WInferenceType,
-        WMacroableStmt, WMethodCall, WNoIfPolarity, WSpan, WStdBinary, WStdUnary, WStmtAssign,
-        WStmtIf, WType, WTypeId, YTac,
+        WBlock, WCall, WExprHighCall, WExprLit, WExprStruct, WHighExpr, WIdent, WIfCondition,
+        WInferenceType, WMacroableStmt, WMethodCall, WNoIfPolarity, WPlace, WProjection, WSpan,
+        WStdBinary, WStdUnary, WStmtAssign, WStmtIf, WType, WTypeId,
     },
     Error, ErrorType, Errors,
 };
 
-impl FunctionFolder<'_> {
-    pub fn build_right_expr(
-        &mut self,
-        expr: Expr,
-        stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
-        RightExprFolder {
-            fn_folder: self,
-            stmts,
-        }
-        .build_right_expr(expr)
-    }
+impl ExprFolder<'_, '_> {
+    pub fn build_right_expr(&mut self, expr: Expr) -> Result<WHighExpr<WTypeId>, Errors> {
+        let expr = match expr {
+            Expr::Call(expr_call) => WHighExpr::Call(self.build_right_expr_call(expr_call)?),
+            Expr::MethodCall(method_call) => {
+                WHighExpr::Call(self.build_right_expr_method_call(method_call)?)
+            }
+            Expr::Path(_)
+            | Expr::Field(_)
+            | Expr::Index(_)
+            | Expr::Unary(ExprUnary {
+                op: UnOp::Deref(_), ..
+            }) => WHighExpr::Place(self.build_place(expr)?),
 
-    pub fn force_right_expr_to_ident(
-        &mut self,
-        expr: Expr,
-        stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<WIdent, Errors> {
-        {
-            RightExprFolder {
-                fn_folder: self,
-                stmts,
-            }
-            .force_ident(expr)
-        }
-    }
-}
-
-struct RightExprFolder<'a, 'b, 'c> {
-    fn_folder: &'a mut FunctionFolder<'b>,
-    stmts: &'c mut Vec<WMacroableStmt<YTac>>,
-}
-
-impl RightExprFolder<'_, '_, '_> {
-    pub fn build_right_expr(
-        &mut self,
-        expr: Expr,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
-        Ok(match expr {
-            Expr::Call(expr_call) => {
-                WIndexedExpr::NonIndexed(WExpr::Call(self.build_right_expr_call(expr_call)?))
-            }
-            Expr::MethodCall(method_call) => WIndexedExpr::NonIndexed(WExpr::Call(
-                self.build_right_expr_method_call(method_call)?,
-            )),
-            Expr::Field(expr_field) => {
-                WIndexedExpr::NonIndexed(WExpr::Field(self.build_right_expr_field(expr_field)?))
-            }
-            Expr::Path(_) => {
-                WIndexedExpr::NonIndexed(WExpr::Move(self.fn_folder.build_expr_as_ident(expr)?))
-            }
             Expr::Struct(expr_struct) => {
-                WIndexedExpr::NonIndexed(WExpr::Struct(self.build_right_expr_struct(expr_struct)?))
+                WHighExpr::Struct(self.build_right_expr_struct(expr_struct)?)
             }
-            Expr::Reference(expr_reference) => WIndexedExpr::NonIndexed(WExpr::Reference(
-                self.build_right_expr_reference(expr_reference)?,
-            )),
-            Expr::Lit(expr_lit) => WIndexedExpr::NonIndexed(WExpr::Lit(WExprLit {
+            Expr::Reference(expr_reference) => {
+                if let Some(mutability) = expr_reference.mutability {
+                    return Err(
+                        Error::unsupported_syn_construct("Mutable reference", &mutability).into(),
+                    );
+                }
+
+                let referenced_place = self.build_place(*expr_reference.expr)?;
+                WHighExpr::Reference {
+                    place: referenced_place,
+                }
+            }
+            Expr::Lit(expr_lit) => WHighExpr::Lit(WExprLit {
                 lit: expr_lit.lit,
                 negated: false,
-            })),
-            Expr::Index(expr_index) => self.build_right_expr_index(expr_index)?,
+            }),
             Expr::Binary(expr_binary) => self.build_binary(expr_binary)?,
             Expr::Unary(expr_unary) => {
                 // handle negation of literal specially
                 if let UnOp::Neg(_) = expr_unary.op {
                     if let Expr::Lit(expr_lit) = *expr_unary.expr {
-                        return Ok(WIndexedExpr::NonIndexed(WExpr::Lit(WExprLit {
+                        return Ok(WHighExpr::Lit(WExprLit {
                             lit: expr_lit.lit,
                             negated: true,
-                        })));
+                        }));
                     }
                 }
-
                 self.build_unary(expr_unary)?
             }
-            Expr::Paren(expr_paren) => {
-                // just fold the inside
-                self.build_right_expr(*expr_paren.expr)?
-            }
-            Expr::Group(expr_group) => {
-                // just fold the inside
-                self.build_right_expr(*expr_group.expr)?
-            }
+            Expr::Paren(expr_paren) => self.build_right_expr(*expr_paren.expr)?,
+            Expr::Group(expr_group) => self.build_right_expr(*expr_group.expr)?,
             _ => return Err(Error::unsupported_syn_construct("Expression kind", &expr).into()),
-        })
+        };
+
+        Ok(expr)
+    }
+
+    pub fn build_place(&mut self, expr: Expr) -> Result<WPlace, Errors> {
+        match expr {
+            Expr::Path(_) => Ok(WPlace::from_ident(self.fn_folder.require_ident(expr)?)),
+            Expr::Field(expr_field) => {
+                // the member is taken literally
+                let mut place = self.build_place(*expr_field.base)?;
+                let Member::Named(ident) = expr_field.member else {
+                    return Err(Error::unsupported_syn_construct(
+                        "Unnamed member",
+                        &expr_field.member,
+                    )
+                    .into());
+                };
+                place
+                    .projections
+                    .push(WProjection::Field(WIdent::from_syn_ident(ident)));
+                Ok(place)
+            }
+            Expr::Index(expr_index) => {
+                // the index is a value expression, force it to ident
+                let mut place = self.build_place(*expr_index.expr)?;
+                let ident = self.force_ident(*expr_index.index)?;
+                place.projections.push(WProjection::Index(ident));
+                Ok(place)
+            }
+            Expr::Unary(expr_unary) if matches!(expr_unary.op, UnOp::Deref(_)) => {
+                let mut place = self.build_place(*expr_unary.expr)?;
+                place.projections.push(WProjection::Deref);
+                Ok(place)
+            }
+            Expr::Group(expr_group) => self.build_place(*expr_group.expr),
+            Expr::Paren(expr_paren) => self.build_place(*expr_paren.expr),
+            _ => {
+                // a value in place position, force to temporary
+                Ok(WPlace::from_ident(self.force_ident(expr)?))
+            }
+        }
     }
 
     fn build_right_expr_call(
@@ -283,12 +287,6 @@ impl RightExprFolder<'_, '_, '_> {
         Ok(())
     }
 
-    fn build_right_expr_field(&mut self, expr_field: ExprField) -> Result<WExprField, Errors> {
-        let base = self.fn_folder.build_expr_as_ident(*expr_field.base)?;
-        let member = Self::extract_member(expr_field.member)?;
-        Ok(WExprField { base, member })
-    }
-
     fn build_right_expr_struct(
         &mut self,
         expr_struct: ExprStruct,
@@ -327,60 +325,6 @@ impl RightExprFolder<'_, '_, '_> {
         Ok(WExprStruct { ty, fields: args })
     }
 
-    fn build_right_expr_reference(
-        &mut self,
-        expr_reference: ExprReference,
-    ) -> Result<WExprReference, Errors> {
-        Ok(match *expr_reference.expr {
-            Expr::Path(expr_path) => {
-                WExprReference::Ident(self.fn_folder.build_expr_as_ident(Expr::Path(expr_path))?)
-            }
-            Expr::Field(expr_field) => {
-                let member = Self::extract_member(expr_field.member)?;
-                WExprReference::Field(WExprField {
-                    base: self.force_ident(*expr_field.base)?,
-                    member,
-                })
-            }
-            _ => {
-                return Err(Error::unsupported_construct(
-                    "Expression kind inside reference",
-                    WSpan::from_syn(&expr_reference.expr),
-                )
-                .into())
-            }
-        })
-    }
-
-    fn build_right_expr_index(
-        &mut self,
-        expr_index: ExprIndex,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
-        let array_base = match *expr_index.expr {
-            Expr::Path(expr_path) => {
-                WArrayBaseExpr::Ident(self.fn_folder.build_expr_as_ident(Expr::Path(expr_path))?)
-            }
-            Expr::Field(expr_field) => {
-                let field_base = self.force_ident(*expr_field.base)?;
-                let member = Self::extract_member(expr_field.member)?;
-                WArrayBaseExpr::Field(WExprField {
-                    base: field_base,
-                    member,
-                })
-            }
-            _ => {
-                return Err(Error::unsupported_construct(
-                    "Expression kind as array base",
-                    WSpan::from_syn(&expr_index.expr),
-                )
-                .into())
-            }
-        };
-        let index_ident = self.force_ident(*expr_index.index)?;
-
-        Ok(WIndexedExpr::Indexed(array_base, index_ident))
-    }
-
     fn extract_member(member: Member) -> Result<WIdent, Error> {
         match member {
             Member::Named(ident) => Ok(WIdent::from_syn_ident(ident)),
@@ -391,9 +335,9 @@ impl RightExprFolder<'_, '_, '_> {
         }
     }
 
-    fn force_ident(&mut self, expr: Expr) -> Result<WIdent, Errors> {
+    pub fn force_ident(&mut self, expr: Expr) -> Result<WIdent, Errors> {
         // try to fold the expression as ident first
-        if let Ok(ident) = self.fn_folder.build_expr_as_ident(expr.clone()) {
+        if let Ok(ident) = self.fn_folder.require_ident(expr.clone()) {
             return Ok(ident);
         }
         self.move_through_temp(expr)
@@ -405,7 +349,7 @@ impl RightExprFolder<'_, '_, '_> {
         let expr = match expr {
             syn::Expr::Path(_) => {
                 // just fold as ident
-                return self.fn_folder.build_expr_as_ident(expr);
+                return self.fn_folder.require_ident(expr);
             }
             syn::Expr::Paren(paren) => {
                 // move statement in parentheses
@@ -425,7 +369,7 @@ impl RightExprFolder<'_, '_, '_> {
             .create_temporary_ident(expr_span, ());
         // add assignment statement; the temporary is only assigned to once here
         self.stmts.push(WMacroableStmt::Assign(WStmtAssign {
-            left: WIndexedIdent::NonIndexed(tmp_ident.clone()),
+            left: WPlace::from_ident(tmp_ident.clone()),
             right: expr,
         }));
 
@@ -444,7 +388,7 @@ impl RightExprFolder<'_, '_, '_> {
         let expr = self.build_right_expr(expr)?;
         // add assignment statement; the temporary is only assigned to once here
         self.stmts.push(WMacroableStmt::Assign(WStmtAssign {
-            left: WIndexedIdent::NonIndexed(tmp_ident.clone()),
+            left: WPlace::from_ident(tmp_ident.clone()),
             right: expr,
         }));
 
@@ -452,14 +396,8 @@ impl RightExprFolder<'_, '_, '_> {
         Ok(tmp_ident)
     }
 
-    fn build_unary(
-        &mut self,
-        expr_unary: ExprUnary,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
+    fn build_unary(&mut self, expr_unary: ExprUnary) -> Result<WHighExpr<WTypeId>, Errors> {
         let path = match expr_unary.op {
-            syn::UnOp::Deref(_) => {
-                return Err(Error::unsupported_syn_construct("Dereference", &expr_unary.op).into())
-            }
             syn::UnOp::Not(_) => path!(::std::ops::Not::not),
             syn::UnOp::Neg(_) => path!(::std::ops::Neg::neg),
             _ => {
@@ -477,10 +415,7 @@ impl RightExprFolder<'_, '_, '_> {
         self.build_right_expr(call)
     }
 
-    fn build_binary(
-        &mut self,
-        expr_binary: ExprBinary,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
+    fn build_binary(&mut self, expr_binary: ExprBinary) -> Result<WHighExpr<WTypeId>, Errors> {
         let call_func = match expr_binary.op {
             syn::BinOp::Add(_) => path!(::std::ops::Add::add),
             syn::BinOp::Sub(_) => path!(::std::ops::Sub::sub),
@@ -544,7 +479,7 @@ impl RightExprFolder<'_, '_, '_> {
         is_and: bool,
         left: Expr,
         right: Expr,
-    ) -> Result<WIndexedExpr<WTypeId, WExprHighCall<WTypeId>>, Errors> {
+    ) -> Result<WHighExpr<WTypeId>, Errors> {
         let left = self.force_ident(left)?;
         let right = self.force_ident(right)?;
 
@@ -564,8 +499,8 @@ impl RightExprFolder<'_, '_, '_> {
         let tmp_result = self.force_assign_to_temp(create_expr_ident(left.to_syn()))?;
 
         let right_assign = WMacroableStmt::Assign(WStmtAssign {
-            left: WIndexedIdent::NonIndexed(tmp_result.clone()),
-            right: WIndexedExpr::NonIndexed(WExpr::Move(right)),
+            left: WPlace::from_ident(tmp_result.clone()),
+            right: WHighExpr::Place(WPlace::from_ident(right)),
         });
         let right_assign_block = WBlock {
             stmts: vec![right_assign],
@@ -588,6 +523,6 @@ impl RightExprFolder<'_, '_, '_> {
         }));
 
         // return tmp_result
-        Ok(WIndexedExpr::NonIndexed(WExpr::Move(tmp_result)))
+        Ok(WHighExpr::Place(WPlace::from_ident(tmp_result)))
     }
 }

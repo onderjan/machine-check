@@ -10,7 +10,7 @@ use syn::{
 
 use crate::{
     util::create_expr_ident,
-    wir::{IntoTypedSyn, WExpr, WExprField, WExprStruct, WTypeId},
+    wir::{IntoTypedSyn, WTypeId},
 };
 
 use super::{WCall, WIdent, WMckBinary, WMckUnary};
@@ -329,28 +329,6 @@ impl WExprLowCall {
     }
 }
 */
-
-impl WExpr<WTypeId, WExprLowCall<WTypeId>> {
-    pub fn remap(
-        self,
-        remap_fn: &mut impl FnMut(WTypeId) -> ITypeId,
-    ) -> WExpr<ITypeId, WExprLowCall<ITypeId>> {
-        match self {
-            WExpr::Move(ident) => WExpr::Move(ident),
-            WExpr::Call(call) => WExpr::Call(call.remap(remap_fn)),
-            WExpr::Field(expr) => WExpr::Field(WExprField {
-                base: expr.base,
-                member: expr.member,
-            }),
-            WExpr::Struct(expr) => WExpr::Struct(WExprStruct {
-                ty: remap_fn(expr.ty),
-                fields: expr.fields,
-            }),
-            WExpr::Reference(expr) => WExpr::Reference(expr),
-            WExpr::Lit(expr) => WExpr::Lit(expr),
-        }
-    }
-}
 
 impl WExprLowCall<WTypeId> {
     pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WExprLowCall<ITypeId> {

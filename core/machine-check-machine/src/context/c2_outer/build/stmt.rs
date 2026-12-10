@@ -1,108 +1,31 @@
-use indexmap::IndexMap;
 use syn::{
-    punctuated::Punctuated, spanned::Spanned, Block, Expr, ExprAssign, ExprIf, ExprLit, ExprMacro,
-    Lit, Pat, Stmt, Token,
+    punctuated::Punctuated, Expr, ExprAssign, ExprIf, ExprLit, ExprMacro, Lit, Pat, Stmt, Token,
 };
 
 use crate::{
-    context::{c2_outer::build::FunctionScope, lexical::WLexicalContext},
-    util::{create_expr_ident, path_matches_global_names},
+    context::{c2_outer::build::ExprFolder, lexical::WLexicalContext},
+    util::path_matches_global_names,
     wir::{
-        WBlock, WIdent, WIfCondition, WIndexedIdent, WMacroableStmt, WNoIfPolarity,
-        WPanicMacroKind, WSpan, WStmtAssign, WStmtIf, WStmtPanicMacro, YTac,
+        WBlock, WIdent, WIfCondition, WMacroableStmt, WNoIfPolarity, WPanicMacroKind, WPlace,
+        WSpan, WStmtAssign, WStmtIf, WStmtPanicMacro,
     },
     Error, ErrorType, Errors,
 };
 
-impl<'a> super::FunctionFolder<'a> {
-    pub fn build_block(&mut self, block: Block) -> Result<(WBlock<YTac>, Option<WIdent>), Errors> {
-        // push a local scope
-        let scope_id = self.next_scope_id;
-        self.next_scope_id = self
-            .next_scope_id
-            .checked_add(1)
-            .expect("Scope id should not overflow");
-        self.scopes.push(FunctionScope {
-            local_map: IndexMap::new(),
-        });
-
-        let mut orig_stmts = block.stmts;
-
-        let result_expr = if let Some(last_stmt) = orig_stmts.pop() {
-            if let Stmt::Expr(last_expr, None) = last_stmt {
-                if matches!(last_expr, Expr::Block(_) | Expr::If(_)) {
-                    // blocks and if conditions do not support returns now
-                    // so we can re-push it converted to statement
-                    // this avoids needing to add a semicolon if it is the last in the block
-                    let span = last_expr.span();
-                    orig_stmts.push(Stmt::Expr(last_expr, Some(Token![;](span))));
-                    None
-                } else {
-                    // is a result expression
-                    Some(last_expr)
-                }
-            } else {
-                // is not an expression, push back
-                orig_stmts.push(last_stmt);
-                None
-            }
-        } else {
-            None
-        };
-
-        let mut stmts: Vec<WMacroableStmt<YTac>> = Vec::new();
-        let mut errors = Vec::new();
-
-        for orig_stmt in orig_stmts {
-            match self.build_stmt(scope_id, orig_stmt, &mut stmts) {
-                Ok(()) => {}
-                Err(err) => errors.push(err),
-            }
-        }
-
-        let mut pre_return_stmts = Vec::new();
-        let return_ident =
-            // has a return statement
-            if let Some(result_expr) = result_expr {
-                match self.force_right_expr_to_ident(result_expr, &mut pre_return_stmts) {
-                    Ok(ident) => Some(ident),
-                    Err(err) => {
-                        errors.push(err);
-                        // the None value will never propagate out of the function
-                        None
-                    },
-                }
-            } else {
-                None
-            };
-
-        Errors::errors_vec_to_result(errors)?;
-
-        stmts.extend(pre_return_stmts);
-
-        // pop the local scope, it should exist
-        assert!(self.scopes.pop().is_some());
-
-        Ok((WBlock { stmts }, return_ident))
-    }
-
-    fn build_stmt(
-        &mut self,
-        scope_id: u32,
-        stmt: Stmt,
-        result_stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<(), Errors> {
+impl super::ExprFolder<'_, '_> {
+    pub fn build_stmt(&mut self, scope_id: u32, stmt: Stmt) -> Result<(), Errors> {
         match stmt {
             Stmt::Local(local) => {
                 let mut pat = local.pat.clone();
                 let ty = if let Pat::Type(pat_type) = pat {
                     let ty = self
+                        .fn_folder
                         .ctx
                         .fold_partial_type(*pat_type.ty, &WLexicalContext::new())?;
                     pat = *pat_type.pat;
                     ty
                 } else {
-                    self.ctx.new_wildcard_id(WSpan::from_syn(&pat))
+                    self.fn_folder.ctx.new_wildcard_id(WSpan::from_syn(&pat))
                 };
 
                 let Pat::Ident(left_pat_ident) = pat else {
@@ -126,8 +49,8 @@ impl<'a> super::FunctionFolder<'a> {
                 }
                 let local_syn_ident = left_pat_ident.ident;
                 let local_ident = WIdent::from_syn_ident(local_syn_ident.clone());
-                self.add_local_ident(scope_id, local_ident, ty);
 
+                // build the initialiser first if it exists, then add the local ident
                 if let Some(init) = local.init {
                     if let Some((else_token, _else_block)) = init.diverge {
                         return Err(Errors::single(Error::unsupported_syn_construct(
@@ -135,18 +58,23 @@ impl<'a> super::FunctionFolder<'a> {
                             &else_token,
                         )));
                     }
-                    self.build_stmt_expr(
-                        Expr::Assign(ExprAssign {
-                            attrs: vec![],
-                            left: Box::new(create_expr_ident(local_syn_ident)),
-                            eq_token: init.eq_token,
-                            right: init.expr,
-                        }),
-                        result_stmts,
-                    )?;
+
+                    // build the right expression, then add the local ident,
+                    // then add the assignment
+                    let right = self.build_right_expr(*init.expr)?;
+                    let left = WPlace::from_ident(self.fn_folder.add_local_ident(
+                        scope_id,
+                        local_ident,
+                        ty,
+                    ));
+                    self.stmts
+                        .push(WMacroableStmt::Assign(WStmtAssign { left, right }));
+                } else {
+                    // just add the local ident
+                    self.fn_folder.add_local_ident(scope_id, local_ident, ty);
                 }
             }
-            Stmt::Expr(stmt_expr, _) => self.build_stmt_expr(stmt_expr, result_stmts)?,
+            Stmt::Expr(stmt_expr, _) => self.build_stmt_expr(stmt_expr)?,
             Stmt::Item(_) => {
                 return Err(Errors::single(Error::unsupported_syn_construct(
                     "Items inside function",
@@ -163,17 +91,13 @@ impl<'a> super::FunctionFolder<'a> {
         Ok(())
     }
 
-    fn build_stmt_expr(
-        &mut self,
-        expr: Expr,
-        result_stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<(), Errors> {
+    fn build_stmt_expr(&mut self, expr: Expr) -> Result<(), Errors> {
         match expr {
-            syn::Expr::Assign(expr) => self.build_assign(expr, result_stmts),
-            syn::Expr::If(expr) => self.build_if(expr, result_stmts),
+            syn::Expr::Assign(expr) => self.build_assign(expr),
+            syn::Expr::If(expr) => self.build_if(expr),
             syn::Expr::Block(expr) => {
                 // handle nested blocks
-                let (mut block, result) = self.build_block(expr.block)?;
+                let (mut block, result) = self.fn_folder.build_block(expr.block)?;
                 if let Some(result) = result {
                     return Err(Errors::single(Error::unsupported_construct(
                         "Block statements with result",
@@ -181,10 +105,10 @@ impl<'a> super::FunctionFolder<'a> {
                     )));
                 };
                 assert!(result.is_none());
-                result_stmts.append(&mut block.stmts);
+                self.stmts.append(&mut block.stmts);
                 Ok(())
             }
-            syn::Expr::Macro(expr) => self.build_macro(expr, result_stmts),
+            syn::Expr::Macro(expr) => self.build_macro(expr),
             _ => Err(Errors::single(Error::unsupported_syn_construct(
                 "Expression kind",
                 &expr,
@@ -192,52 +116,36 @@ impl<'a> super::FunctionFolder<'a> {
         }
     }
 
-    fn build_assign(
-        &mut self,
-        expr: ExprAssign,
-        result_stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<(), Errors> {
-        let left = match *expr.left {
-            Expr::Index(expr_index) => {
-                let base_ident = self.build_expr_as_ident(*expr_index.expr)?;
-                let index_ident =
-                    self.force_right_expr_to_ident(*expr_index.index, result_stmts)?;
-                WIndexedIdent::Indexed(base_ident, index_ident)
-            }
-            Expr::Path(expr_path) => {
-                let left_ident = self.build_expr_as_ident(Expr::Path(expr_path))?;
+    fn build_assign(&mut self, expr: ExprAssign) -> Result<(), Errors> {
+        // right side first, then the left one as a place expression
+        let right = self.build_right_expr(*expr.right)?;
+        let left = self.build_place(*expr.left)?;
 
-                WIndexedIdent::NonIndexed(left_ident.clone())
-            }
-            _ => {
-                return Err(Errors::single(Error::unsupported_syn_construct(
-                    "Left expression that is not an identifier nor index",
-                    &expr,
-                )))
-            }
-        };
-
-        let right = self.build_right_expr(*expr.right, result_stmts)?;
-        result_stmts.push(WMacroableStmt::Assign(WStmtAssign { left, right }));
+        self.stmts
+            .push(WMacroableStmt::Assign(WStmtAssign { left, right }));
         Ok(())
     }
 
-    fn build_if(
-        &mut self,
-        expr: ExprIf,
-        result_stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<(), Errors> {
-        let condition = self.force_right_expr_to_ident(*expr.cond, result_stmts)?;
+    fn build_if(&mut self, expr: ExprIf) -> Result<(), Errors> {
+        let condition = self.force_ident(*expr.cond)?;
 
-        let then_block = self.build_block(expr.then_branch)?.0;
+        let then_block = self.fn_folder.build_block(expr.then_branch)?.0;
 
-        let mut else_stmts = Vec::new();
-        if let Some((_else_token, else_branch)) = expr.else_branch {
-            self.build_stmt_expr(*else_branch, &mut else_stmts)?;
-        }
+        let else_stmts = if let Some((_else_token, else_branch)) = expr.else_branch {
+            // create a new folder for else statements
+
+            let mut else_folder = ExprFolder {
+                fn_folder: self.fn_folder,
+                stmts: Vec::new(),
+            };
+            else_folder.build_stmt_expr(*else_branch)?;
+            else_folder.stmts
+        } else {
+            Vec::new()
+        };
         let else_block = WBlock { stmts: else_stmts };
 
-        result_stmts.push(WMacroableStmt::If(WStmtIf {
+        self.stmts.push(WMacroableStmt::If(WStmtIf {
             condition: WIfCondition {
                 polarity: WNoIfPolarity,
                 ident: condition,
@@ -248,11 +156,7 @@ impl<'a> super::FunctionFolder<'a> {
         Ok(())
     }
 
-    fn build_macro(
-        &mut self,
-        expr: ExprMacro,
-        result_stmts: &mut Vec<WMacroableStmt<YTac>>,
-    ) -> Result<(), Errors> {
+    fn build_macro(&mut self, expr: ExprMacro) -> Result<(), Errors> {
         let mac = expr.mac;
         let kind = if path_matches_global_names(&mac.path, &["std", "panic"]) {
             WPanicMacroKind::Panic
@@ -316,7 +220,8 @@ impl<'a> super::FunctionFolder<'a> {
             })
         };
 
-        result_stmts.push(WMacroableStmt::PanicMacro(WStmtPanicMacro { kind, msg }));
+        self.stmts
+            .push(WMacroableStmt::PanicMacro(WStmtPanicMacro { kind, msg }));
         Ok(())
     }
 }

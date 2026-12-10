@@ -52,6 +52,9 @@ pub enum ErrorType {
     MultipleMachines,
     #[error("Machine functions not provided")]
     MissingMachineFns,
+
+    #[error("Expected reference type when dereferencing")]
+    ExpectedReferenceType,
 }
 
 #[derive(thiserror::Error, Debug, Clone)]

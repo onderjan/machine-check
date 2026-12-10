@@ -37,7 +37,7 @@ impl super::FnLowerer<'_> {
         stmts: &mut Vec<WStmt<YLowered>>,
         left: &WIdent,
         call: WExprHighCall<WTypeId>,
-    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+    ) -> Result<WExpr<WTypeId>, Error> {
         match call {
             WExprHighCall::Call(call) => self.lower_normal_call(stmts, left, call),
             WExprHighCall::StdUnary(call) => self.lower_unary(call),
@@ -51,7 +51,7 @@ impl super::FnLowerer<'_> {
         stmts: &mut Vec<WStmt<YLowered>>,
         left: &WIdent,
         call: WMethodCall,
-    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+    ) -> Result<WExpr<WTypeId>, Error> {
         // dereference the receiver type first
         let mut receiver_ty = self.local_type(&call.receiver);
         while let WType::Reference(inner, _) = receiver_ty {
@@ -81,7 +81,7 @@ impl super::FnLowerer<'_> {
         stmts: &mut Vec<WStmt<YLowered>>,
         left: &WIdent,
         call: WCall<WTypeId>,
-    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+    ) -> Result<WExpr<WTypeId>, Error> {
         let left_ty = self.local_type(left);
 
         let is_bitvector_new =
@@ -223,7 +223,7 @@ impl super::FnLowerer<'_> {
         Ok(self.squash_panic_result(stmts, left, expr))
     }
 
-    fn lower_unary(&self, call: WStdUnary) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+    fn lower_unary(&self, call: WStdUnary) -> Result<WExpr<WTypeId>, Error> {
         let op = match call.op {
             IrStdUnaryOp::Not => IrMckUnaryOp::Not,
             IrStdUnaryOp::Neg => IrMckUnaryOp::Neg,
@@ -239,7 +239,7 @@ impl super::FnLowerer<'_> {
         stmts: &mut Vec<WStmt<YLowered>>,
         left: &WIdent,
         call: WStdBinary,
-    ) -> Result<WExpr<WTypeId, WExprLowCall<WTypeId>>, Error> {
+    ) -> Result<WExpr<WTypeId>, Error> {
         let mut arg_a = call.a;
         let mut arg_b = call.b;
 
@@ -355,8 +355,8 @@ impl super::FnLowerer<'_> {
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
         left: &WIdent,
-        expr: WExpr<WTypeId, WExprLowCall<WTypeId>>,
-    ) -> WExpr<WTypeId, WExprLowCall<WTypeId>> {
+        expr: WExpr<WTypeId>,
+    ) -> WExpr<WTypeId> {
         let span = left.span();
         let left_ty = self.ctx.new_panic_result_id(
             *self

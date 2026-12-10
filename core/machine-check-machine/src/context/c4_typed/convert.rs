@@ -272,7 +272,7 @@ impl LocalVisitor<'_> {
         WStmtAssign { left, right }
     }
 
-    fn process_expr(&mut self, expr: &mut WExpr<WTypeId, WExprLowCall<WTypeId>>) {
+    fn process_expr(&mut self, expr: &mut WExpr<WTypeId>) {
         match expr {
             WExpr::Move(ident) => self.process_ident(ident),
             WExpr::Call(expr) => self.process_call(expr),
