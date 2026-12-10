@@ -17,30 +17,22 @@ impl super::FnLowerer<'_> {
 
         for stmt in block.stmts {
             match stmt {
-                WMacroableStmt::Assign(stmt) => {
-                    if !stmt.left.projections.is_empty() {
-                        todo!("Lower left place projections");
-                    }
-                    let left = stmt.left.base;
-                    let left_ty = self.local_type_id(&left);
-                    let right = stmt.right;
-
-                    match self.lower_assign(&mut stmts, left_ty, right) {
-                        Ok(right) => stmts.push(WStmt::Assign(WStmtAssign { left, right })),
-                        Err(err) => errors.push(err),
+                WMacroableStmt::Assign(assign) => {
+                    if let Err(err) = self.lower_assign(assign, &mut stmts) {
+                        errors.push(err);
                     }
                 }
-                WMacroableStmt::If(stmt) => {
+                WMacroableStmt::If(if_stmt) => {
                     let then_block = self
-                        .lower_block(stmt.then_block)
+                        .lower_block(if_stmt.then_block)
                         .map_err(|err| errors.push(err));
                     let else_block = self
-                        .lower_block(stmt.else_block)
+                        .lower_block(if_stmt.else_block)
                         .map_err(|err| errors.push(err));
 
                     if let (Ok(then_block), Ok(else_block)) = (then_block, else_block) {
                         stmts.push(WStmt::If(WStmtIf {
-                            condition: stmt.condition,
+                            condition: if_stmt.condition,
                             then_block,
                             else_block,
                         }))
@@ -67,16 +59,32 @@ impl super::FnLowerer<'_> {
 
     fn lower_assign(
         &mut self,
+        assign: WStmtAssign<YTac>,
+        stmts: &mut Vec<WStmt<YLowered>>,
+    ) -> Result<(), Errors> {
+        if !assign.left.projections.is_empty() {
+            todo!("Lower left place projections");
+        }
+        let left = assign.left.base;
+        let left_ty = self.local_type_id(&left);
+
+        let right = self.lower_right_expr(stmts, left_ty, assign.right)?;
+        stmts.push(WStmt::Assign(WStmtAssign { left, right }));
+        Ok(())
+    }
+
+    fn lower_right_expr(
+        &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
         left_ty: WTypeId,
-        expr: WHighExpr<WTypeId>,
+        right_expr: WHighExpr<WTypeId>,
     ) -> Result<WExpr<WTypeId>, Errors> {
-        match expr {
+        match right_expr {
             WHighExpr::Place(place) => self.lower_right_place(stmts, place).map(|(expr, _ty)| expr),
             WHighExpr::Reference { place } => self.lower_right_place_ref(stmts, place),
             WHighExpr::Call(expr_call) => Ok(self.lower_call(stmts, left_ty, expr_call)?),
             WHighExpr::Struct(expr_struct) => Ok(WExpr::Struct(expr_struct)),
-            WHighExpr::Lit(expr_lit) => Ok(self.lower_expr_lit(left_ty, expr_lit)?),
+            WHighExpr::Lit(expr_lit) => Ok(self.lower_right_expr_lit(left_ty, expr_lit)?),
         }
     }
 
@@ -107,25 +115,6 @@ impl super::FnLowerer<'_> {
         Ok((current_expr, current_expr_ty))
     }
 
-    fn force_ident(
-        &mut self,
-        stmts: &mut Vec<WStmt<YLowered>>,
-        expr: WExpr<WTypeId>,
-        expr_ty: WTypeId,
-        span: WSpan,
-    ) -> WIdent {
-        // return early if already an ident
-        if let WExpr::Move(ident) = expr {
-            return ident;
-        }
-        let tmp_ident = self.ident_creator.create_temporary_ident(span, expr_ty);
-        stmts.push(WStmt::Assign(WStmtAssign {
-            left: tmp_ident.clone(),
-            right: expr,
-        }));
-        tmp_ident
-    }
-
     fn lower_right_place_ref(
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
@@ -141,7 +130,7 @@ impl super::FnLowerer<'_> {
         }
     }
 
-    fn lower_expr_lit(
+    fn lower_right_expr_lit(
         &self,
         left_ty: WTypeId,
         expr_lit: WExprLit,
@@ -197,5 +186,24 @@ impl super::FnLowerer<'_> {
             syn::Lit::Bool(lit_bool) => Ok(WExpr::Call(WExprLowCall::BooleanNew(lit_bool.value))),
             _ => Err(Error::unsupported_syn_construct("Literal", &expr_lit.lit)),
         }
+    }
+
+    fn force_ident(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        expr: WExpr<WTypeId>,
+        expr_ty: WTypeId,
+        span: WSpan,
+    ) -> WIdent {
+        // return early if already an ident
+        if let WExpr::Move(ident) = expr {
+            return ident;
+        }
+        let tmp_ident = self.ident_creator.create_temporary_ident(span, expr_ty);
+        stmts.push(WStmt::Assign(WStmtAssign {
+            left: tmp_ident.clone(),
+            right: expr,
+        }));
+        tmp_ident
     }
 }
