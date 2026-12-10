@@ -3,9 +3,12 @@ use machine_check_common::iir::ty::ITypeId;
 use proc_macro2::Span;
 use syn::{ImplItem, Item, ItemImpl, Token, Type, TypePath};
 
-use crate::wir::{
-    IntoTypedSyn, WIdent, WImplItemType, WItemFn, WItemImplTrait, WItemStruct, WItemTrait, WPath,
-    WTypeId, YStage,
+use crate::{
+    wir::{
+        IntoTypedSyn, WGenericPath, WGenericPathSegment, WIdent, WImplItemType, WItemFn,
+        WItemImplTrait, WItemStruct, WItemTrait, WPath, WSpan, WType, WTypeId, YStage,
+    },
+    Error, ErrorType,
 };
 
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -207,6 +210,66 @@ impl<Y: YStage> WDefinitions<Y> {
 
     pub fn type_def(&self, path: &WPath) -> Option<&WTypeDef<Y::TypeId>> {
         self.types.get(path)
+    }
+
+    pub fn field_type(&self, base_ty: &WType, member: &WIdent) -> Result<Y::TypeId, Error> {
+        let span = member.span();
+        let WType::Path(base_path) = base_ty else {
+            return Err(Error::new(ErrorType::NotAStruct, span));
+        };
+
+        let base_path = base_path.clone().without_generics();
+        let Some(WTypeDef::Struct(base_def)) = self.type_def(&base_path) else {
+            return Err(Error::new(ErrorType::NotAStruct, span));
+        };
+
+        let Some(field) = base_def.item.fields.get(member) else {
+            return Err(Error::new(
+                ErrorType::NoSuchField(member.name().to_string()),
+                span,
+            ));
+        };
+
+        Ok(field.ty)
+    }
+
+    pub fn index_element_types(
+        &self,
+        indexed_ty: &WType,
+        span: WSpan,
+    ) -> Result<(WType, WType), Error> {
+        // TODO: generic indexable types
+        let WType::Path(path) = indexed_ty else {
+            return Err(Error::new(ErrorType::NotIndexable, span));
+        };
+
+        if !path.matches_absolute(&["machine_check", "BitvectorArray"]) {
+            return Err(Error::new(ErrorType::NotIndexable, span));
+        }
+        let Some(generics) = &path.segments[1].generics else {
+            return Err(Error::new(ErrorType::NotIndexable, span));
+        };
+        if generics.len() != 2 {
+            return Err(Error::new(ErrorType::NotIndexable, span));
+        }
+
+        let bitvec_fn = |width: WTypeId| {
+            WType::Path(WGenericPath {
+                leading_colon: Some(span),
+                segments: vec![
+                    WGenericPathSegment {
+                        ident: WIdent::new(String::from("machine_check"), span),
+                        generics: None,
+                    },
+                    WGenericPathSegment {
+                        ident: WIdent::new(String::from("Bitvector"), span),
+                        generics: Some(vec![width]),
+                    },
+                ],
+            })
+        };
+
+        Ok((bitvec_fn(generics[0]), bitvec_fn(generics[1])))
     }
 
     pub fn function_by_id(&self, id: WFnId) -> &WItemFn<Y> {

@@ -3,9 +3,8 @@ use machine_check_common::Signedness;
 use crate::{
     context::c4_typed::lower::create_panic_call,
     wir::{
-        WBlock, WExpr, WExprField, WExprLit, WExprLowCall, WExprReference, WHighExpr, WIdent,
-        WMacroableStmt, WMckNew, WPlace, WProjection, WSpan, WStmt, WStmtAssign, WStmtIf, WTypeId,
-        YLowered, YTac,
+        WBlock, WExpr, WExprLit, WExprLowCall, WExprReference, WHighExpr, WIdent, WMacroableStmt,
+        WMckNew, WPlace, WProjection, WSpan, WStmt, WStmtAssign, WStmtIf, WTypeId, YLowered, YTac,
     },
     Error, Errors,
 };
@@ -72,52 +71,73 @@ impl super::FnLowerer<'_> {
         expr: WHighExpr<WTypeId>,
     ) -> Result<WExpr<WTypeId>, Errors> {
         match expr {
-            WHighExpr::Place(place) => self.lower_right_place(place),
-            WHighExpr::Reference { place } => self.lower_right_place_ref(place),
+            WHighExpr::Place(place) => self.lower_right_place(stmts, place).map(|(expr, _ty)| expr),
+            WHighExpr::Reference { place } => self.lower_right_place_ref(stmts, place),
             WHighExpr::Call(expr_call) => Ok(self.lower_call(stmts, left, expr_call)?),
             WHighExpr::Struct(expr_struct) => Ok(WExpr::Struct(expr_struct)),
             WHighExpr::Lit(expr_lit) => Ok(self.lower_expr_lit(left, expr_lit)?),
         }
     }
 
-    fn lower_right_place(&mut self, place: WPlace) -> Result<WExpr<WTypeId>, Errors> {
-        // TODO: lower properly
-        if place.projections.is_empty() {
-            return Ok(WExpr::Move(place.base));
-        }
-        if place.projections.len() == 1 {
-            match &place.projections[0] {
-                WProjection::Deref => todo!("Lower right place dereference"),
-                WProjection::Field(member) => {
-                    return Ok(WExpr::Field(WExprField {
-                        base: place.base,
-                        member: member.clone(),
-                    }))
-                }
-                WProjection::Index(ident) => todo!("Lower right place index"),
+    fn lower_right_place(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        mut place: WPlace,
+    ) -> Result<(WExpr<WTypeId>, WTypeId), Errors> {
+        // auto-deref first
+        self.auto_deref(&mut place);
+
+        // project
+        let span = place.base.span();
+        let mut current_expr_ty = self.local_type_id(&place.base);
+        let mut current_expr = WExpr::Move(place.base);
+
+        for projection in place.projections {
+            let next_expr_ty = self.project_type(current_expr_ty, &projection);
+            if !matches!(projection, WProjection::Deref) {
+                // not a no-op on the expression, move through a temporary if necessary
+                let current_ident = self.force_ident(stmts, current_expr, current_expr_ty, span);
+                current_expr = self.project_value(current_ident, projection);
             }
+
+            current_expr_ty = next_expr_ty;
         }
-        todo!("Lower right place projections")
+
+        Ok((current_expr, current_expr_ty))
     }
 
-    fn lower_right_place_ref(&mut self, place: WPlace) -> Result<WExpr<WTypeId>, Errors> {
-        // TODO: lower properly
-        if place.projections.is_empty() {
-            return Ok(WExpr::Reference(WExprReference::Ident(place.base)));
+    fn force_ident(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        expr: WExpr<WTypeId>,
+        expr_ty: WTypeId,
+        span: WSpan,
+    ) -> WIdent {
+        // return early if already an ident
+        if let WExpr::Move(ident) = expr {
+            return ident;
         }
-        if place.projections.len() == 1 {
-            match &place.projections[0] {
-                WProjection::Deref => todo!("Lower right place ref dereference"),
-                WProjection::Field(member) => {
-                    return Ok(WExpr::Reference(WExprReference::Field(WExprField {
-                        base: place.base,
-                        member: member.clone(),
-                    })));
-                }
-                WProjection::Index(ident) => todo!("Lower right place ref index"),
-            }
+        let tmp_ident = self.ident_creator.create_temporary_ident(span, expr_ty);
+        stmts.push(WStmt::Assign(WStmtAssign {
+            left: tmp_ident.clone(),
+            right: expr,
+        }));
+        tmp_ident
+    }
+
+    fn lower_right_place_ref(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        place: WPlace,
+    ) -> Result<WExpr<WTypeId>, Errors> {
+        let span = place.base.span();
+        let (place_expr, place_ty) = self.lower_right_place(stmts, place)?;
+        if let WExpr::Field(expr_field) = place_expr {
+            Ok(WExpr::Reference(WExprReference::Field(expr_field)))
+        } else {
+            let place_ident = self.force_ident(stmts, place_expr, place_ty, span);
+            Ok(WExpr::Reference(WExprReference::Ident(place_ident)))
         }
-        todo!("Lower right place ref projections")
     }
 
     fn lower_expr_lit(&self, left: &WIdent, expr_lit: WExprLit) -> Result<WExpr<WTypeId>, Error> {

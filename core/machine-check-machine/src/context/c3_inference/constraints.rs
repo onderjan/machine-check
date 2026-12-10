@@ -43,7 +43,7 @@ impl super::WInferenceContext {
         variables: &BTreeMap<WIdent, WTypeId>,
         assign: &WStmtAssign<YTac>,
     ) -> Result<(), Error> {
-        let Some(left_ty) = self.place_type(variables, &assign.left)? else {
+        let Some(left_ty) = self.place_type(fn_index, variables, &assign.left)? else {
             // left type not resolved yet
             // add the constraint to constrants to resolve and return
             self.add_assignment_constraint(fn_index, assign);
@@ -55,7 +55,7 @@ impl super::WInferenceContext {
         match right {
             WHighExpr::Place(place) => {
                 // try to resolve the place type
-                if let Some(right_ty) = self.place_type(variables, place)? {
+                if let Some(right_ty) = self.place_type(fn_index, variables, place)? {
                     // the left type and right type should be equal
                     self.add_eq_constraint(fn_index, left_ty, right_ty);
                     return Ok(());
@@ -63,7 +63,7 @@ impl super::WInferenceContext {
             }
             WHighExpr::Reference { place } => {
                 // try to resolve the place type
-                if let Some(right_ty) = self.place_type(variables, place)? {
+                if let Some(right_ty) = self.place_type(fn_index, variables, place)? {
                     // the left type is a reference of the right type
                     let ref_right_ty =
                         self.known_type_id(WType::Reference(right_ty, place.base.span()));
@@ -513,65 +513,86 @@ impl super::WInferenceContext {
     }
 
     fn place_type(
-        &self,
+        &mut self,
+        fn_index: usize,
         variables: &BTreeMap<WIdent, WTypeId>,
         place: &WPlace,
     ) -> Result<Option<WTypeId>, Error> {
         let span = place.base.span();
-        let mut current_type_id = get_type(variables, &place.base)?;
+        let mut current_ty = get_type(variables, &place.base)?;
         for projection in &place.projections {
-            let ty = &self.types[current_type_id.index()];
-            current_type_id = match projection {
+            let ty = &self.types[current_ty.index()];
+            let next_ty = match projection {
                 WProjection::Deref => {
                     // the type must be a reference
-                    let WInferenceType::Inferred(ty) = ty else {
-                        // not inferred yet
-                        return Ok(None);
-                    };
-                    if let WType::Reference(type_id, _) = ty {
-                        *type_id
+                    if let WInferenceType::Inferred(ty) = ty {
+                        if let WType::Reference(type_id, _) = ty {
+                            Some(*type_id)
+                        } else {
+                            return Err(Error::new(ErrorType::ExpectedReferenceType, span));
+                        }
                     } else {
-                        return Err(Error::new(ErrorType::ExpectedReferenceType, span));
+                        None
                     }
                 }
-                WProjection::Field(member) => match self.field_type(current_type_id, member)? {
-                    Some(ty) => ty,
-                    None => return Ok(None),
-                },
-                WProjection::Index(ident) => todo!("Index type"),
+                WProjection::Field(member) => self.field_type(current_ty, member)?,
+                WProjection::Index(index) => {
+                    if let Some((index_ty, element_ty)) =
+                        self.index_element_type(current_ty, index.span())?
+                    {
+                        // add type equality for index type and project to element type
+                        let index_var_ty = get_type(variables, index)?;
+                        self.add_eq_constraint(fn_index, index_ty, index_var_ty);
+                        Some(element_ty)
+                    } else {
+                        None
+                    }
+                }
             };
+            let Some(next_ty) = next_ty else {
+                // not inferred yet
+                return Ok(None);
+            };
+            current_ty = next_ty;
         }
-        Ok(Some(current_type_id))
+        Ok(Some(current_ty))
     }
 
     fn field_type(&self, base_ty: WTypeId, member: &WIdent) -> Result<Option<WTypeId>, Error> {
-        let span = member.span();
+        let Some(base_ty) = self.autoderef_type(base_ty) else {
+            return Ok(None);
+        };
+        self.definitions.field_type(base_ty, member).map(Some)
+    }
+
+    fn index_element_type(
+        &mut self,
+        base_ty: WTypeId,
+        span: WSpan,
+    ) -> Result<Option<(WTypeId, WTypeId)>, Error> {
+        let Some(base_ty) = self.autoderef_type(base_ty) else {
+            return Ok(None);
+        };
+
+        let (index_ty, element_ty) = self.definitions.index_element_types(base_ty, span)?;
+        Ok(Some((
+            self.known_type_id(index_ty),
+            self.known_type_id(element_ty),
+        )))
+    }
+
+    fn autoderef_type(&self, base_ty: WTypeId) -> Option<&WType> {
+        // strip references
         let mut base_ty = &self.types[base_ty.index()];
         while let WInferenceType::Inferred(WType::Reference(ty, _span)) = base_ty {
             base_ty = &self.types[ty.index()];
         }
-
-        let WInferenceType::Inferred(base_ty) = base_ty else {
-            return Ok(None);
-        };
-
-        let WType::Path(base_path) = base_ty else {
-            return Err(Error::new(ErrorType::NotAStruct, span));
-        };
-
-        let base_path = base_path.clone().without_generics();
-        let Some(WTypeDef::Struct(base_def)) = self.definitions.type_def(&base_path) else {
-            return Err(Error::new(ErrorType::NotAStruct, span));
-        };
-
-        let Some(field) = base_def.item.fields.get(member) else {
-            return Err(Error::new(
-                ErrorType::NoSuchField(member.name().to_string()),
-                span,
-            ));
-        };
-
-        Ok(Some(field.ty))
+        if let WInferenceType::Inferred(base_ty) = base_ty {
+            Some(base_ty)
+        } else {
+            // not inferred yet
+            None
+        }
     }
 }
 

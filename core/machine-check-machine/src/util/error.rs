@@ -42,6 +42,8 @@ pub enum ErrorType {
     NotAStruct,
     #[error("No such field '{0}'")]
     NoSuchField(String),
+    #[error("Not indexable")]
+    NotIndexable,
 
     #[error("Shadowing generic '{0}'")]
     ShadowingGeneric(String),

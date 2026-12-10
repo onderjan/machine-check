@@ -12,7 +12,7 @@ use crate::{
 
 use machine_check_common::iir::{
     expr::{
-        call::{ICall, IExprCall, IMckNew, IPhi},
+        call::{IArrayRead, IArrayWrite, ICall, IExprCall, IMckNew, IPhi},
         op::{IMckBinary, IMckExt, IMckUnary},
         IExpr, IExprField, IExprReference, IExprStruct,
     },
@@ -106,6 +106,21 @@ impl WExpr<ITypeId> {
                     // translate as move
                     let var_id = from_variable_map(ident, fn_data)?;
                     return Ok(Some(IExpr::Move(var_id)));
+                }
+                WExprLowCall::ArrayRead(read) => {
+                    let base = from_variable_map(read.base, fn_data)?;
+                    let index = from_variable_map(read.index, fn_data)?;
+                    IExpr::Call(IExprCall::ArrayRead(IArrayRead { base, index }))
+                }
+                WExprLowCall::ArrayWrite(write) => {
+                    let base = from_variable_map(write.base, fn_data)?;
+                    let element = from_variable_map(write.element, fn_data)?;
+                    let index = from_variable_map(write.index, fn_data)?;
+                    IExpr::Call(IExprCall::ArrayWrite(IArrayWrite {
+                        base,
+                        element,
+                        index,
+                    }))
                 }
             },
             WExpr::Field(expr_field) => IExpr::Field(expr_field.into_iir(ctx, fn_data)?),

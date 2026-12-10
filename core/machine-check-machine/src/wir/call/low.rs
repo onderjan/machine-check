@@ -24,8 +24,8 @@ pub enum WExprLowCall<T: Clone> {
     MckNew(WMckNew),
     BooleanNew(bool),
     StdClone(WIdent),
-    /*ArrayRead(WArrayRead),
-    ArrayWrite(WArrayWrite),*/
+    ArrayRead(WArrayRead),
+    ArrayWrite(WArrayWrite),
     Phi(WPhi),
     PhiTaken(WPhiTaken),
     PhiNotTaken,
@@ -78,20 +78,19 @@ pub struct WHighStdInto {
     pub signedness: Signedness,
     pub width: Option<u32>,
     pub from: WIdent,
-}
+}*/
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WArrayRead {
     pub base: WIdent,
     pub index: WIdent,
 }
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WArrayWrite {
     pub base: WIdent,
     pub index: WIdent,
     pub element: WIdent,
 }
-    */
 
 /*pub const MCK_HIGH_EXT: &str = "::machine_check::Ext::ext";
 pub const MCK_HIGH_BITVECTOR_NEW: &str = "::machine_check::Bitvector::new";
@@ -107,10 +106,10 @@ pub const MCK_BITVECTOR_NEW: &str = "::mck::forward::Bitvector::new";
 pub const MCK_BITVECTOR_ARRAY_NEW: &str = "::mck::forward::Array::new_filled";
 
 pub const STD_CLONE: &str = "::std::clone::Clone::clone";
-/*pub const STD_INTO: &str = "::std::convert::Into::into";
+/*pub const STD_INTO: &str = "::std::convert::Into::into";*/
 
 pub const ARRAY_READ: &str = "::mck::forward::ReadWrite::read";
-pub const ARRAY_WRITE: &str = "::mck::forward::ReadWrite::write";*/
+pub const ARRAY_WRITE: &str = "::mck::forward::ReadWrite::write";
 
 pub const PHI: &str = "::mck::forward::PhiArg::phi";
 pub const PHI_TAKEN: &str = "::mck::forward::PhiArg::Taken";
@@ -229,8 +228,21 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WExprLowCall<T> {
                 STD_CLONE.to_string(),
                 Punctuated::<Expr, Comma>::from_iter([create_expr_ident(ident.into())]),
             ),
-            /*WExprLowCall::ArrayRead(array_read) => todo!("array read"),
-            WExprLowCall::ArrayWrite(array_write) => todo!("array write"),*/
+            WExprLowCall::ArrayRead(read) => (
+                ARRAY_READ.to_string(),
+                Punctuated::<Expr, Comma>::from_iter([
+                    create_expr_ident(read.base.into()),
+                    create_expr_ident(read.index.into()),
+                ]),
+            ),
+            WExprLowCall::ArrayWrite(write) => (
+                ARRAY_WRITE.to_string(),
+                Punctuated::<Expr, Comma>::from_iter([
+                    create_expr_ident(write.base.into()),
+                    create_expr_ident(write.index.into()),
+                    create_expr_ident(write.element.into()),
+                ]),
+            ),
             WExprLowCall::Phi(phi) => (
                 PHI.to_string(),
                 convert_args(vec![phi.then_ident, phi.else_ident]),
@@ -343,6 +355,8 @@ impl WExprLowCall<WTypeId> {
             WExprLowCall::Phi(call) => WExprLowCall::Phi(call),
             WExprLowCall::PhiTaken(call) => WExprLowCall::PhiTaken(call),
             WExprLowCall::PhiNotTaken => WExprLowCall::PhiNotTaken,
+            WExprLowCall::ArrayRead(read) => WExprLowCall::ArrayRead(read),
+            WExprLowCall::ArrayWrite(write) => WExprLowCall::ArrayWrite(write),
         }
     }
 }

@@ -12,9 +12,10 @@ use crate::{
     context::WLowContext,
     util::IdentCreator,
     wir::{
-        WBlock, WDefinitions, WExpr, WExprLowCall, WExprStruct, WFnId, WFnSignature, WIdent,
-        WIfCondition, WItemFn, WItemFnBody, WMckBinary, WMckNew, WNoIfPolarity, WSpan, WStmt,
-        WStmtAssign, WStmtIf, WTacLocal, WType, WTypeId, YLowered, YSsa, YTac,
+        WArrayRead, WBlock, WDefinitions, WExpr, WExprField, WExprLowCall, WExprStruct, WFnId,
+        WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody, WMckBinary, WMckNew,
+        WNoIfPolarity, WPlace, WProjection, WSpan, WStmt, WStmtAssign, WStmtIf, WTacLocal, WType,
+        WTypeId, YLowered, YSsa, YTac,
     },
     Errors,
 };
@@ -298,12 +299,15 @@ impl FnLowerer<'_> {
         vec![panic_is_zero_assign, replace_panic_if_currently_zero]
     }
 
-    fn local_type(&self, ident: &WIdent) -> WType {
-        let ty = self
+    fn local_type_id(&self, ident: &WIdent) -> WTypeId {
+        *self
             .local_types
             .get(ident)
-            .expect("Ident should have local type");
-        self.ctx.wir_type(*ty)
+            .expect("Ident should have local type")
+    }
+
+    fn local_type(&self, ident: &WIdent) -> WType {
+        self.ctx.wir_type(self.local_type_id(ident))
     }
 
     fn signedness(&self, ident: &WIdent) -> Option<Signedness> {
@@ -335,6 +339,76 @@ impl FnLowerer<'_> {
             }
             WType::Number(_num, _span) => None,
             WType::Generic(_generic) => None,
+        }
+    }
+
+    fn auto_deref(&mut self, place: &mut WPlace) {
+        let prev_projections = std::mem::take(&mut place.projections);
+        let mut current_ty = self.local_type_id(&place.base);
+
+        for projection in prev_projections {
+            match projection {
+                WProjection::Field(_) | WProjection::Index(_) => {
+                    // add dereference projections until the base type is no longer a reference
+                    while let WType::Reference(deref, _) = self.ctx.wir_type(current_ty) {
+                        place.projections.push(WProjection::Deref);
+                        current_ty = deref
+                    }
+                }
+                WProjection::Deref => {}
+            }
+
+            // project the current type and re-add projection to the place
+            current_ty = self.project_type(current_ty, &projection);
+            place.projections.push(projection);
+        }
+    }
+
+    fn project_value(&mut self, base_ident: WIdent, projection: WProjection) -> WExpr<WTypeId> {
+        match projection {
+            WProjection::Deref => {
+                // lowered code has no references and thus needs no dereferencing
+                WExpr::Move(base_ident)
+            }
+            WProjection::Field(member) => WExpr::Field(WExprField {
+                base: base_ident,
+                member,
+            }),
+            WProjection::Index(index) => WExpr::Call(WExprLowCall::ArrayRead(WArrayRead {
+                base: base_ident,
+                index,
+            })),
+        }
+    }
+
+    fn project_type(&mut self, base_ty: WTypeId, projection: &WProjection) -> WTypeId {
+        match projection {
+            WProjection::Deref => {
+                // lowered code has no references and thus needs no dereferencing
+                // however, the type must be dereferenced
+                if let WType::Reference(deref_ty, _) = self.ctx.wir_type(base_ty) {
+                    deref_ty
+                } else {
+                    panic!("Dereferenced type should be a reference");
+                }
+            }
+            WProjection::Field(member) => {
+                let base_ty = self.ctx.wir_type(base_ty);
+                self.ctx
+                    .definitions
+                    .field_type(&base_ty, member)
+                    .expect("Field-base type should contain the member")
+            }
+            WProjection::Index(index) => {
+                let span = index.span();
+                let base_type = self.ctx.wir_type(base_ty);
+                let (_index_ty, element_ty) = self
+                    .ctx
+                    .definitions()
+                    .index_element_types(&base_type, span)
+                    .expect("Indexed type should be indexable");
+                self.ctx.new_type_id(element_ty)
+            }
         }
     }
 }
