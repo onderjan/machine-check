@@ -22,9 +22,10 @@ impl super::FnLowerer<'_> {
                         todo!("Lower left place projections");
                     }
                     let left = stmt.left.base;
+                    let left_ty = self.local_type_id(&left);
                     let right = stmt.right;
 
-                    match self.lower_assign(&mut stmts, &left, right) {
+                    match self.lower_assign(&mut stmts, left_ty, right) {
                         Ok(right) => stmts.push(WStmt::Assign(WStmtAssign { left, right })),
                         Err(err) => errors.push(err),
                     }
@@ -67,15 +68,15 @@ impl super::FnLowerer<'_> {
     fn lower_assign(
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
-        left: &WIdent,
+        left_ty: WTypeId,
         expr: WHighExpr<WTypeId>,
     ) -> Result<WExpr<WTypeId>, Errors> {
         match expr {
             WHighExpr::Place(place) => self.lower_right_place(stmts, place).map(|(expr, _ty)| expr),
             WHighExpr::Reference { place } => self.lower_right_place_ref(stmts, place),
-            WHighExpr::Call(expr_call) => Ok(self.lower_call(stmts, left, expr_call)?),
+            WHighExpr::Call(expr_call) => Ok(self.lower_call(stmts, left_ty, expr_call)?),
             WHighExpr::Struct(expr_struct) => Ok(WExpr::Struct(expr_struct)),
-            WHighExpr::Lit(expr_lit) => Ok(self.lower_expr_lit(left, expr_lit)?),
+            WHighExpr::Lit(expr_lit) => Ok(self.lower_expr_lit(left_ty, expr_lit)?),
         }
     }
 
@@ -140,11 +141,15 @@ impl super::FnLowerer<'_> {
         }
     }
 
-    fn lower_expr_lit(&self, left: &WIdent, expr_lit: WExprLit) -> Result<WExpr<WTypeId>, Error> {
+    fn lower_expr_lit(
+        &self,
+        left_ty: WTypeId,
+        expr_lit: WExprLit,
+    ) -> Result<WExpr<WTypeId>, Error> {
         match &expr_lit.lit {
             syn::Lit::Int(lit_int) => {
                 let signedness = self
-                    .signedness(left)
+                    .type_signedness(&self.ctx.wir_type(left_ty))
                     .expect("Should know signedness for integer literal");
 
                 // replace with a 64-bit bitvector new

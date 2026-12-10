@@ -6,7 +6,7 @@ use machine_check_common::{
 use crate::{
     wir::{
         WCall, WExpr, WExprField, WExprHighCall, WExprLowCall, WGenericPathSegment, WIdent,
-        WMckBinary, WMckExt, WMckNew, WMckUnary, WMethodCall, WStdBinary, WStdUnary, WStmt,
+        WMckBinary, WMckExt, WMckNew, WMckUnary, WMethodCall, WSpan, WStdBinary, WStdUnary, WStmt,
         WStmtAssign, WType, WTypeId, YLowered,
     },
     Error, ErrorType,
@@ -35,21 +35,21 @@ impl super::FnLowerer<'_> {
     pub fn lower_call(
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
-        left: &WIdent,
+        left_ty: WTypeId,
         call: WExprHighCall<WTypeId>,
     ) -> Result<WExpr<WTypeId>, Error> {
         match call {
-            WExprHighCall::Call(call) => self.lower_normal_call(stmts, left, call),
+            WExprHighCall::Call(call) => self.lower_normal_call(stmts, left_ty, call),
             WExprHighCall::StdUnary(call) => self.lower_unary(call),
-            WExprHighCall::StdBinary(call) => self.lower_binary(stmts, left, call),
-            WExprHighCall::MethodCall(call) => self.lower_method_call(stmts, left, call),
+            WExprHighCall::StdBinary(call) => self.lower_binary(stmts, left_ty, call),
+            WExprHighCall::MethodCall(call) => self.lower_method_call(stmts, left_ty, call),
         }
     }
 
     fn lower_method_call(
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
-        left: &WIdent,
+        left_ty: WTypeId,
         call: WMethodCall,
     ) -> Result<WExpr<WTypeId>, Error> {
         // dereference the receiver type first
@@ -73,17 +73,16 @@ impl super::FnLowerer<'_> {
         args.extend(call.args);
 
         // lower as a normal call
-        self.lower_normal_call(stmts, left, WCall { fn_path, args })
+        self.lower_normal_call(stmts, left_ty, WCall { fn_path, args })
     }
 
     fn lower_normal_call(
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
-        left: &WIdent,
+        left_ty: WTypeId,
         call: WCall<WTypeId>,
     ) -> Result<WExpr<WTypeId>, Error> {
-        let left_ty = self.local_type(left);
-
+        let left_type = self.ctx.wir_type(left_ty);
         let is_bitvector_new =
             call.fn_path
                 .matches_absolute(&["machine_check", "Bitvector", "new"]);
@@ -95,7 +94,7 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["machine_check", "Signed", "new"]);
 
         if (is_bitvector_new || is_unsigned_new || is_signed_new) && call.args.len() == 1 {
-            let widths = self.extract_widths(&left_ty);
+            let widths = self.extract_widths(&left_type);
             assert_eq!(widths.len(), 1);
             // just make into an extension of what will be in the integer argument
             return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
@@ -142,7 +141,7 @@ impl super::FnLowerer<'_> {
             .matches_absolute(&["machine_check", "BitvectorArray", "new_filled"])
             && call.args.len() == 1
         {
-            let widths = self.extract_widths(&left_ty);
+            let widths = self.extract_widths(&left_type);
             assert_eq!(widths.len(), 2);
 
             let array = IrTypeArray {
@@ -183,7 +182,7 @@ impl super::FnLowerer<'_> {
             };
 
             // the extension width is the result (left type) width
-            let widths = self.extract_widths(&left_ty);
+            let widths = self.extract_widths(&left_type);
             assert_eq!(widths.len(), 1);
 
             return Ok(WExpr::Call(WExprLowCall::MckExt(WMckExt {
@@ -220,7 +219,7 @@ impl super::FnLowerer<'_> {
         // must be a correct call due to the constraints placed
         // it returns a PanicResult, so we need to squash it
         let expr = WExpr::Call(WExprLowCall::Call(call));
-        Ok(self.squash_panic_result(stmts, left, expr))
+        Ok(self.squash_panic_result(stmts, left_ty, expr))
     }
 
     fn lower_unary(&self, call: WStdUnary) -> Result<WExpr<WTypeId>, Error> {
@@ -237,7 +236,7 @@ impl super::FnLowerer<'_> {
     fn lower_binary(
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
-        left: &WIdent,
+        left_ty: WTypeId,
         call: WStdBinary,
     ) -> Result<WExpr<WTypeId>, Error> {
         let mut arg_a = call.a;
@@ -346,7 +345,7 @@ impl super::FnLowerer<'_> {
         }));
         if divrem {
             // the expr returns a PanicResult, replace panic if zero and return the actual result
-            expr = self.squash_panic_result(stmts, left, expr);
+            expr = self.squash_panic_result(stmts, left_ty, expr);
         }
         Ok(expr)
     }
@@ -354,17 +353,12 @@ impl super::FnLowerer<'_> {
     fn squash_panic_result(
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
-        left: &WIdent,
+        left_ty: WTypeId,
         expr: WExpr<WTypeId>,
     ) -> WExpr<WTypeId> {
-        let span = left.span();
-        let left_ty = self.ctx.new_panic_result_id(
-            *self
-                .local_types
-                .get(left)
-                .expect("Left arg should be in local types"),
-        );
+        let left_ty = self.ctx.new_panic_result_id(left_ty);
 
+        let span = WSpan::call_site();
         let panic_result = self.ident_creator.create_temporary_ident(span, left_ty);
         stmts.push(WStmt::Assign(WStmtAssign {
             left: panic_result.clone(),
