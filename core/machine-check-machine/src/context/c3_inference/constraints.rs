@@ -5,8 +5,8 @@ use machine_check_common::ir_common::IrStdBinaryOp;
 
 use crate::{
     wir::{
-        WBlock, WCall, WExpr, WExprHighCall, WGenericLocation, WGenericPathSegment, WIdent,
-        WIndexedExpr, WIndexedIdent, WInferenceType, WMacroableStmt, WMethodCall, WSpan,
+        WBlock, WCall, WExpr, WExprField, WExprHighCall, WGenericLocation, WGenericPathSegment,
+        WIdent, WIndexedExpr, WIndexedIdent, WInferenceType, WMacroableStmt, WMethodCall, WSpan,
         WStmtAssign, WType, WTypeDef, WTypeId, YTac,
     },
     Error, ErrorType,
@@ -72,23 +72,9 @@ impl super::WInferenceContext {
                 }
             }
             WExpr::Field(expr_field) => {
-                let base_ty = get_type(variables, &expr_field.base)?;
-                // TODO: this should be in fixpoint to work with inference well
-                let mut base_ty = &self.types[base_ty.index()];
-                while let WInferenceType::Inferred(WType::Reference(ty, _span)) = base_ty {
-                    base_ty = &self.types[ty.index()];
-                }
-
-                if let WInferenceType::Inferred(WType::Path(base_path)) = base_ty {
-                    let base_path = base_path.clone().without_generics();
-                    let base_def = self.definitions.type_def(&base_path);
-                    if let Some(WTypeDef::Struct(base_def)) = base_def {
-                        if let Some(field) = base_def.item.fields.get(&expr_field.member) {
-                            // TODO: dereference
-                            self.add_eq_constraint(fn_index, left_ty, field.ty);
-                            return Ok(());
-                        }
-                    }
+                if let Some(right_ty) = self.field_type(variables, expr_field)? {
+                    self.add_eq_constraint(fn_index, left_ty, right_ty);
+                    return Ok(());
                 }
             }
             WExpr::Struct(expr_struct) => {
@@ -118,9 +104,23 @@ impl super::WInferenceContext {
                     return Ok(());
                 }
             }
-            WExpr::Reference(_wexpr_reference) => {
-                // TODO: process references
-                return Ok(());
+            WExpr::Reference(expr_reference) => {
+                let (right_ty, span) = match expr_reference {
+                    crate::wir::WExprReference::Ident(ident) => {
+                        (Some(get_type(variables, ident)?), ident.span())
+                    }
+                    crate::wir::WExprReference::Field(expr_field) => (
+                        self.field_type(variables, expr_field)?,
+                        expr_field.member.span(),
+                    ),
+                };
+
+                if let Some(right_ty) = right_ty {
+                    // the left type is a reference of the right type
+                    let ref_right_ty = self.known_type_id(WType::Reference(right_ty, span));
+                    self.add_eq_constraint(fn_index, left_ty, ref_right_ty);
+                    return Ok(());
+                }
             }
             WExpr::Lit(expr_lit) => {
                 // constrain left to be of the literal type
@@ -144,6 +144,44 @@ impl super::WInferenceContext {
         // assignment constraint not resolved, add it
         self.add_assignment_constraint(fn_index, assign);
         Ok(())
+    }
+
+    fn field_type(
+        &self,
+        variables: &BTreeMap<WIdent, WTypeId>,
+        expr_field: &WExprField,
+    ) -> Result<Option<WTypeId>, Error> {
+        let base = &expr_field.base;
+        let member = &expr_field.member;
+        let base_ty = get_type(variables, base)?;
+
+        let span = member.span();
+        let mut base_ty = &self.types[base_ty.index()];
+        while let WInferenceType::Inferred(WType::Reference(ty, _span)) = base_ty {
+            base_ty = &self.types[ty.index()];
+        }
+
+        let WInferenceType::Inferred(base_ty) = base_ty else {
+            return Ok(None);
+        };
+
+        let WType::Path(base_path) = base_ty else {
+            return Err(Error::new(ErrorType::NotAStruct, base.span()));
+        };
+
+        let base_path = base_path.clone().without_generics();
+        let Some(WTypeDef::Struct(base_def)) = self.definitions.type_def(&base_path) else {
+            return Err(Error::new(ErrorType::NotAStruct, base.span()));
+        };
+
+        let Some(field) = base_def.item.fields.get(member) else {
+            return Err(Error::new(
+                ErrorType::NoSuchField(member.name().to_string()),
+                span,
+            ));
+        };
+
+        Ok(Some(field.ty))
     }
 
     fn resolve_call_constraint(

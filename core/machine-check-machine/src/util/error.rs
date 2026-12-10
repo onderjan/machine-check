@@ -38,6 +38,10 @@ pub enum ErrorType {
     UnknownCallFunction(String),
     #[error("Undefined variable '{0}'")]
     UndefinedVariable(String),
+    #[error("Not a struct")]
+    NotAStruct,
+    #[error("No such field '{0}'")]
+    NoSuchField(String),
 
     #[error("Shadowing generic '{0}'")]
     ShadowingGeneric(String),

@@ -32,7 +32,15 @@ impl WInferenceContext {
         let variables = item_fn.variables();
 
         if let Some(body) = &item_fn.body.0 {
+            let output_ty = item_fn.signature.output;
+            let result_ty = *variables
+                .get(&body.result)
+                .expect("Fn result should be in variables");
+
             self.resolve_block_constraints(fn_index, &variables, &body.block.clone())?;
+
+            // signature output gives the result type
+            self.add_eq_constraint(fn_index, output_ty, result_ty);
         }
 
         const MAX_ITERATIONS: u32 = 256;
