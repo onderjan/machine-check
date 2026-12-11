@@ -61,9 +61,9 @@ path = "examples/book/book_instances_todo.rs"
 name = "misc_freerun"
 path = "examples/misc/freerun.rs"
 
-#[[example]]
-#name = "misc_array"
-#path = "examples/misc/array.rs"
+[[example]]
+name = "misc_array"
+path = "examples/misc/array.rs"
 
 [[example]]
 name = "misc_signed"
