@@ -204,12 +204,12 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WExprLowCall<T> {
                                 Expr::Path(ExprPath {
                                     attrs: Vec::new(),
                                     qself: None,
-                                    path: element.into(),
+                                    path: cbound,
                                 }),
                                 Expr::Path(ExprPath {
                                     attrs: Vec::new(),
                                     qself: None,
-                                    path: cbound,
+                                    path: element.into(),
                                 }),
                             ]),
                         )

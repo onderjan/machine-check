@@ -3,8 +3,9 @@ use machine_check_common::Signedness;
 use crate::{
     context::c4_typed::lower::create_panic_call,
     wir::{
-        WBlock, WExpr, WExprLit, WExprLowCall, WExprReference, WHighExpr, WIdent, WMacroableStmt,
-        WMckNew, WPlace, WProjection, WSpan, WStmt, WStmtAssign, WStmtIf, WTypeId, YLowered, YTac,
+        WArrayWrite, WBlock, WExpr, WExprLit, WExprLowCall, WExprReference, WHighExpr, WIdent,
+        WMacroableStmt, WMckNew, WPlace, WProjection, WSpan, WStmt, WStmtAssign, WStmtIf, WType,
+        WTypeId, YLowered, YTac,
     },
     Error, Errors,
 };
@@ -62,15 +63,65 @@ impl super::FnLowerer<'_> {
         assign: WStmtAssign<YTac>,
         stmts: &mut Vec<WStmt<YLowered>>,
     ) -> Result<(), Errors> {
-        if !assign.left.projections.is_empty() {
-            todo!("Lower left place projections");
-        }
-        let left = assign.left.base;
-        let left_ty = self.local_type_id(&left);
+        // compute the final left place type after all projections
 
-        let right = self.lower_right_expr(stmts, left_ty, assign.right)?;
-        stmts.push(WStmt::Assign(WStmtAssign { left, right }));
-        Ok(())
+        let mut place = assign.left;
+        self.auto_deref(&mut place);
+
+        let base_ty = self.local_type_id(&place.base);
+        let mut projected_ty = base_ty;
+        for projection in &place.projections {
+            projected_ty = self.project_type(projected_ty, projection);
+        }
+
+        // lower right side
+        let right = self.lower_right_expr(stmts, projected_ty, assign.right)?;
+
+        // lower the left-side projections
+        // TODO: support more than just a single array projection
+
+        match place.projections.len() {
+            0 => {
+                // add the simple assignment
+                stmts.push(WStmt::Assign(WStmtAssign {
+                    left: place.base,
+                    right,
+                }));
+                return Ok(());
+            }
+            1 => {
+                if let WProjection::Index(index) = &place.projections[0] {
+                    // add the assignment with a single index
+
+                    // the base is taken by reference
+                    let (base_ref, base_ref_ty) = self.place_reference(
+                        stmts,
+                        WExpr::Move(place.base.clone()),
+                        base_ty,
+                        place.base.span(),
+                    );
+
+                    let base = self.force_ident(stmts, base_ref, base_ref_ty, place.base.span());
+                    let index = index.clone();
+                    let element = self.force_ident(stmts, right, projected_ty, index.span());
+
+                    let right = WExpr::Call(WExprLowCall::ArrayWrite(WArrayWrite {
+                        base,
+                        index,
+                        element,
+                    }));
+
+                    stmts.push(WStmt::Assign(WStmtAssign {
+                        left: place.base,
+                        right,
+                    }));
+                    return Ok(());
+                }
+            }
+            _ => {}
+        };
+
+        todo!("General left-side projections")
     }
 
     fn lower_right_expr(
@@ -81,7 +132,9 @@ impl super::FnLowerer<'_> {
     ) -> Result<WExpr<WTypeId>, Errors> {
         match right_expr {
             WHighExpr::Place(place) => self.lower_right_place(stmts, place).map(|(expr, _ty)| expr),
-            WHighExpr::Reference { place } => self.lower_right_place_ref(stmts, place),
+            WHighExpr::Reference { place } => self
+                .lower_right_place_ref(stmts, place)
+                .map(|(expr, _ty)| expr),
             WHighExpr::Call(expr_call) => Ok(self.lower_call(stmts, left_ty, expr_call)?),
             WHighExpr::Struct(expr_struct) => Ok(WExpr::Struct(expr_struct)),
             WHighExpr::Lit(expr_lit) => Ok(self.lower_right_expr_lit(left_ty, expr_lit)?),
@@ -103,10 +156,23 @@ impl super::FnLowerer<'_> {
 
         for projection in place.projections {
             let next_expr_ty = self.project_type(current_expr_ty, &projection);
-            if !matches!(projection, WProjection::Deref) {
-                // not a no-op on the expression, move through a temporary if necessary
-                let current_ident = self.force_ident(stmts, current_expr, current_expr_ty, span);
-                current_expr = self.project_value(current_ident, projection);
+            match projection {
+                WProjection::Deref => {
+                    // no-op on the expression
+                }
+                WProjection::Field(_) => {
+                    //  move through a temporary if necessary
+                    let current_ident =
+                        self.force_ident(stmts, current_expr, current_expr_ty, span);
+                    current_expr = self.project_value(current_ident, projection);
+                }
+                WProjection::Index(_) => {
+                    // convert the current expression to a reference
+                    let (ref_expr, ref_ty) =
+                        self.place_reference(stmts, current_expr, current_expr_ty, span);
+                    let ref_ident = self.force_ident(stmts, ref_expr, ref_ty, span);
+                    current_expr = self.project_value(ref_ident, projection);
+                }
             }
 
             current_expr_ty = next_expr_ty;
@@ -119,15 +185,10 @@ impl super::FnLowerer<'_> {
         &mut self,
         stmts: &mut Vec<WStmt<YLowered>>,
         place: WPlace,
-    ) -> Result<WExpr<WTypeId>, Errors> {
+    ) -> Result<(WExpr<WTypeId>, WTypeId), Errors> {
         let span = place.base.span();
         let (place_expr, place_ty) = self.lower_right_place(stmts, place)?;
-        if let WExpr::Field(expr_field) = place_expr {
-            Ok(WExpr::Reference(WExprReference::Field(expr_field)))
-        } else {
-            let place_ident = self.force_ident(stmts, place_expr, place_ty, span);
-            Ok(WExpr::Reference(WExprReference::Ident(place_ident)))
-        }
+        Ok(self.place_reference(stmts, place_expr, place_ty, span))
     }
 
     fn lower_right_expr_lit(
@@ -186,6 +247,35 @@ impl super::FnLowerer<'_> {
             syn::Lit::Bool(lit_bool) => Ok(WExpr::Call(WExprLowCall::BooleanNew(lit_bool.value))),
             _ => Err(Error::unsupported_syn_construct("Literal", &expr_lit.lit)),
         }
+    }
+
+    fn place_reference(
+        &mut self,
+        stmts: &mut Vec<WStmt<YLowered>>,
+        expr: WExpr<WTypeId>,
+        expr_ty: WTypeId,
+        span: WSpan,
+    ) -> (WExpr<WTypeId>, WTypeId) {
+        let result = match expr {
+            WExpr::Move(ident) => {
+                if matches!(self.local_type(&ident), WType::Reference(..)) {
+                    // the type is already a reference
+                    // no need to referecne
+                    return (WExpr::Move(ident), expr_ty);
+                } else {
+                    WExpr::Reference(WExprReference::Ident(ident))
+                }
+            }
+            WExpr::Field(field) => WExpr::Reference(WExprReference::Field(field)),
+            _ => {
+                // force a reference
+                WExpr::Reference(WExprReference::Ident(
+                    self.force_ident(stmts, expr, expr_ty, span),
+                ))
+            }
+        };
+        let ref_ty = self.ctx.new_type_id(WType::Reference(expr_ty, span));
+        (result, ref_ty)
     }
 
     fn force_ident(
