@@ -8,6 +8,7 @@ mod path;
 mod build;
 mod property;
 
+use machine_check_common::ir_common::IrTypeArray;
 use syn::{Item, ItemMod};
 
 use crate::{
@@ -85,6 +86,27 @@ impl WOuterContext {
                 },
                 WGenericPathSegment {
                     ident: WIdent::new(String::from(name), WSpan::call_site()),
+                    generics: Some(generics),
+                },
+            ],
+        }))
+    }
+
+    pub fn new_array(&mut self, array: &IrTypeArray) -> WTypeId {
+        let generics = vec![
+            self.new_known_type_id(WType::Number(array.index_width, WSpan::call_site())),
+            self.new_known_type_id(WType::Number(array.element_width, WSpan::call_site())),
+        ];
+
+        self.new_known_type_id(WType::Path(WGenericPath {
+            leading_colon: Some(WSpan::call_site()),
+            segments: vec![
+                WGenericPathSegment {
+                    ident: WIdent::new(String::from("machine_check"), WSpan::call_site()),
+                    generics: None,
+                },
+                WGenericPathSegment {
+                    ident: WIdent::new(String::from("BitvectorArray"), WSpan::call_site()),
                     generics: Some(generics),
                 },
             ],

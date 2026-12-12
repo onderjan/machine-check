@@ -54,7 +54,7 @@ pub fn process_property<D>(
     for (global_ident, elementary_type) in &global_ident_types {
         let ty = match elementary_type {
             IElementaryType::Bitvector(width) => ctx.new_bitvector(Some(*width)),
-            IElementaryType::Array(_type_array) => todo!("Array"),
+            IElementaryType::Array(array) => ctx.new_array(array),
             IElementaryType::Boolean => ctx.new_bool(),
             IElementaryType::Struct(_struct_id) => {
                 todo!("Support nested structs")
