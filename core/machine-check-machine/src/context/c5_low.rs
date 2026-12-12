@@ -86,6 +86,17 @@ impl WLowContext {
             .clone()
     }
 
+    pub fn is_type_copy(&self, id: ITypeId) -> bool {
+        let ty = self.id_general_type(id);
+        !matches!(
+            ty,
+            IGeneralType::Normal(IType {
+                reference: IrReference::None,
+                inner: IElementaryType::Array(_) | IElementaryType::Struct(_)
+            })
+        )
+    }
+
     pub fn id_type(&self, id: ITypeId) -> IType {
         let result = self.id_general_type(id);
         match result {

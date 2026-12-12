@@ -1,7 +1,9 @@
-use std::collections::HashMap;
+use indexmap::{IndexMap, IndexSet};
+use machine_check_common::iir::ty::ITypeId;
 
 use crate::{
     abstr::{WAbstrItemImplTrait, YAbstr, YAbstrIfPolarity},
+    context::WLowContext,
     wir::{
         WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody,
         WItemImpl, WPath, WSsaLocal, WStmt, WStmtAssign, WStmtIf, YIr,
@@ -9,12 +11,13 @@ use crate::{
 };
 
 pub fn process_item_impl(
+    ctx: &WLowContext,
     item_impl: WItemImpl<YIr>,
     machine_types: &[WPath],
 ) -> Vec<WItemImpl<YAbstr>> {
     let mut impl_item_fns = Vec::new();
     for impl_item_fn in item_impl.impl_item_fns {
-        impl_item_fns.push(fold_impl_item_fn(impl_item_fn));
+        impl_item_fns.push(fold_impl_item_fn(ctx, impl_item_fn));
     }
 
     let self_ty = item_impl.self_ty;
@@ -41,17 +44,17 @@ pub fn process_item_impl(
     results
 }
 
-pub fn fold_impl_item_fn(item: WItemFn<YIr>) -> WItemFn<YAbstr> {
+pub fn fold_impl_item_fn(ctx: &WLowContext, item: WItemFn<YIr>) -> WItemFn<YAbstr> {
     let signature = WFnSignature {
         ident: item.signature.ident,
         inputs: item.signature.inputs,
         output: item.signature.output,
     };
 
-    let mut locals_and_args_map = HashMap::new();
+    let mut locals = IndexMap::new();
 
     for input in &signature.inputs {
-        locals_and_args_map.insert(
+        locals.insert(
             input.ident.clone(),
             WSsaLocal {
                 ident: input.ident.clone(),
@@ -62,23 +65,27 @@ pub fn fold_impl_item_fn(item: WItemFn<YIr>) -> WItemFn<YAbstr> {
     }
 
     for local in &item.body.locals {
-        locals_and_args_map.insert(local.ident.clone(), local.clone());
+        locals.insert(local.ident.clone(), local.clone());
     }
 
     let mut converter = AbstractConverter {
-            /*locals: &mut impl_item_fn.locals,
-            inputs: &signature.inputs,
-            next_cloned_id: 0,*/
-        };
+        ctx,
+        locals,
+        added_locals: Vec::new(),
+        next_cloned_id: 0,
+    };
 
     let block = converter.fold_block(item.body.block);
+
+    let mut locals = item.body.locals;
+    locals.extend(converter.added_locals);
 
     WItemFn {
         impl_self_ty: item.impl_self_ty,
         visibility: item.visibility,
         signature,
         body: WItemFnBody {
-            locals: item.body.locals,
+            locals,
             block,
             result: item.body.result,
         },
@@ -86,13 +93,14 @@ pub fn fold_impl_item_fn(item: WItemFn<YIr>) -> WItemFn<YAbstr> {
 }
 
 #[derive(Debug)]
-struct AbstractConverter {
-    /*locals: &'a mut Vec<WSsaLocal>,
-    inputs: &'a Vec<WFnArg>,
-    next_cloned_id: u64,*/
+struct AbstractConverter<'a> {
+    ctx: &'a WLowContext,
+    locals: IndexMap<WIdent, WSsaLocal<ITypeId>>,
+    added_locals: Vec<WSsaLocal<ITypeId>>,
+    next_cloned_id: u64,
 }
 
-impl AbstractConverter {
+impl AbstractConverter<'_> {
     fn fold_block(&mut self, block: WBlock<YIr>) -> WBlock<YAbstr> {
         WBlock {
             stmts: block
@@ -139,16 +147,55 @@ impl AbstractConverter {
         polarity: bool,
         mut taken_block: WBlock<YIr>,
     ) -> WStmtIf<YAbstr> {
-        // first, make sure that if we use variables from above scopes,
-        // they are appropriately cloned
+        // Make sure that if we use variables from above scopes,
+        // they are appropriately cloned.
+        // They correspond to free idents when only considering declarations
+        // from this block and below that have a non-Copy type.
 
-        //let used_open_idents = used_open::used_open_idents(&taken_block);
         let mut added_start_stmts = Vec::new();
 
-        // TODO: process used open idents
-        /*for used_open_ident in used_open_idents {
-            self.process_used_open_ident(&mut taken_block, &mut added_start_stmts, used_open_ident);
-        }*/
+        let mut replacements = IndexMap::new();
+
+        let mut declared = IndexSet::new();
+        let mut free = IndexSet::new();
+        taken_block.collect_free_idents(&mut declared, &mut free);
+
+        // for each free ident that needs cloning, clone it
+
+        for ident in free {
+            let local = &self
+                .locals
+                .get(&ident)
+                .expect("Local should exist for free ident");
+
+            if self.ctx.is_type_copy(local.ty) {
+                continue;
+            }
+            let cloned = ident.mck_prefixed(&format!("cloned_{}", self.next_cloned_id));
+            let cloned_local = WSsaLocal {
+                ident: cloned.clone(),
+                original: ident.clone(),
+                ty: local.ty,
+            };
+            self.locals.insert(cloned.clone(), cloned_local.clone());
+            self.added_locals.push(cloned_local);
+            self.next_cloned_id += 1;
+            added_start_stmts.push(WStmt::Assign(WStmtAssign {
+                left: cloned.clone(),
+                right: WExpr::Call(WExprLowCall::StdCloneValue(ident.clone())),
+            }));
+            replacements.insert(ident, cloned);
+        }
+
+        // replace the idents that needed cloning with cloned versions
+
+        taken_block.process_idents_mut(&mut |ident| {
+            if let Some(replacement) = replacements.get(ident) {
+                *ident = replacement.clone()
+            }
+        });
+
+        // make sure the cloning statements are at the start
 
         added_start_stmts.append(&mut taken_block.stmts);
         taken_block.stmts = added_start_stmts;

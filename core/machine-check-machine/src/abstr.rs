@@ -130,7 +130,7 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
     }
 
     for item_impl in concrete_impls {
-        let item_impls = process_item_impl(item_impl, &machine_types);
+        let item_impls = process_item_impl(ctx, item_impl, &machine_types);
         for item_impl in item_impls {
             items.push(Item::Impl(item_impl.into_typed_syn(&type_fn)));
         }

@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::context::WTypedContext;
 use crate::wir::WItemFn;
 use crate::wir::{
-    WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WItemFnBody, WMckNew, WPhi, WPhiTaken,
-    WSsaLocal, WStmt, WStmtAssign, WStmtIf, WTypeId, YLowered, YSsa,
+    WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WItemFnBody, WPhi, WPhiTaken, WSsaLocal,
+    WStmt, WStmtAssign, WStmtIf, WTypeId, YLowered, YSsa,
 };
 use crate::{Error, ErrorType, Errors};
 
@@ -261,8 +261,8 @@ impl LocalVisitor<'_> {
     fn process_assign(&mut self, stmt: WStmtAssign<YLowered>) -> WStmtAssign<YSsa> {
         let mut left = stmt.left;
         let mut right = stmt.right;
-        // process right side first
-        self.process_expr(&mut right);
+        // process right side idents first
+        right.process_idents_mut(|ident| self.process_ident(ident));
 
         // change left to temporary if needed
         if let Some(counter) = self.local_ident_counters.get_mut(&left) {
@@ -270,88 +270,6 @@ impl LocalVisitor<'_> {
         }
 
         WStmtAssign { left, right }
-    }
-
-    fn process_expr(&mut self, expr: &mut WExpr<WTypeId>) {
-        match expr {
-            WExpr::Move(ident) => self.process_ident(ident),
-            WExpr::Call(expr) => self.process_call(expr),
-            WExpr::Field(expr) => {
-                // the inner is a field name, do not process it
-                self.process_ident(&mut expr.base);
-            }
-            WExpr::Struct(expr) => {
-                // do not process the struct name nor field names
-                // only process assigned values
-                for (_field_name, field_value) in &mut expr.fields {
-                    self.process_ident(field_value);
-                }
-            }
-            WExpr::Reference(expr) => {
-                match expr {
-                    crate::wir::WExprReference::Ident(ident) => self.process_ident(ident),
-                    crate::wir::WExprReference::Field(field) => {
-                        // the inner is a field name, do not process it
-                        self.process_ident(&mut field.base);
-                    }
-                }
-            }
-            WExpr::Lit(_) => {
-                // no ident to process
-            }
-        }
-    }
-
-    fn process_call(&mut self, expr: &mut WExprLowCall<WTypeId>) {
-        match expr {
-            WExprLowCall::Call(call) => {
-                for arg in &mut call.args {
-                    self.process_ident(arg)
-                }
-            }
-            WExprLowCall::MckNew(call) => match call {
-                WMckNew::Bitvector(_value) => {}
-                WMckNew::BitvectorArray(_, element) => {
-                    self.process_ident(element);
-                }
-            },
-            WExprLowCall::BooleanNew(_) => {
-                // no ident, do nothing
-            }
-            WExprLowCall::MckUnary(call) => {
-                self.process_ident(&mut call.operand);
-            }
-            WExprLowCall::MckBinary(call) => {
-                self.process_ident(&mut call.a);
-                self.process_ident(&mut call.b);
-            }
-            WExprLowCall::MckExt(call) => {
-                self.process_ident(&mut call.from);
-            }
-            /*WExprLowCall::StdInto(call) => {
-                self.process_ident(&mut call.from);
-            }*/
-            WExprLowCall::StdClone(ident) => self.process_ident(ident),
-            WExprLowCall::ArrayRead(read) => {
-                self.process_ident(&mut read.base);
-                self.process_ident(&mut read.index);
-            }
-            WExprLowCall::ArrayWrite(write) => {
-                self.process_ident(&mut write.base);
-                self.process_ident(&mut write.index);
-                self.process_ident(&mut write.element);
-            }
-            WExprLowCall::Phi(phi) => {
-                self.process_ident(&mut phi.condition);
-                self.process_ident(&mut phi.then_ident);
-                self.process_ident(&mut phi.else_ident);
-            }
-            WExprLowCall::PhiTaken(taken) => {
-                self.process_ident(&mut taken.ident);
-                self.process_ident(&mut taken.condition);
-            }
-            WExprLowCall::PhiNotTaken => {}
-        }
     }
 
     fn process_ident(&mut self, ident: &mut WIdent) {

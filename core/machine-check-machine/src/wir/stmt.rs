@@ -1,3 +1,4 @@
+use indexmap::IndexSet;
 use machine_check_common::iir::ty::ITypeId;
 use proc_macro2::{Literal, Span};
 use quote::ToTokens;
@@ -80,6 +81,129 @@ impl<T> IntoTypedSyn<T, Block> for WOptSynBlock {
         }
     }
 }
+
+impl WBlock<YIr> {
+    /*pub fn process_idents(&self, func: &mut impl FnMut(&WIdent)) {
+        for stmt in &self.stmts {
+            stmt.process_idents(func);
+        }
+    }*/
+
+    pub fn process_idents_mut(&mut self, func: &mut impl FnMut(&mut WIdent)) {
+        for stmt in &mut self.stmts {
+            stmt.process_idents_mut(func);
+        }
+    }
+
+    pub fn collect_free_idents(
+        &self,
+        declared: &mut IndexSet<WIdent>,
+        free: &mut IndexSet<WIdent>,
+    ) {
+        /*let mut scopes = Vec::new();
+        self.free_idents_scoped(&mut scopes)*/
+
+        for stmt in &self.stmts {
+            match stmt {
+                WStmt::Assign(stmt_assign) => {
+                    // collect free idents
+                    stmt_assign.right.process_idents(|ident| {
+                        if !declared.contains(ident) {
+                            free.insert(ident.clone());
+                        }
+                    });
+
+                    // add left to declared
+                    declared.insert(stmt_assign.left.clone());
+                }
+                WStmt::If(stmt_if) => {
+                    if !declared.contains(&stmt_if.condition.ident) {
+                        free.insert(stmt_if.condition.ident.clone());
+                    }
+
+                    stmt_if.then_block.collect_free_idents(declared, free);
+                    stmt_if.else_block.collect_free_idents(declared, free);
+                }
+            }
+        }
+    }
+
+    /*
+    fn free_idents_scoped(&self, scopes: &mut Vec<IndexSet<WIdent>>) -> IndexSet<WIdent> {
+        let mut result = IndexSet::new();
+        scopes.push(IndexSet::new());
+        for stmt in &self.stmts {
+            result.extend(stmt.free_idents_scoped(scopes));
+        }
+        scopes.pop();
+        result
+    }*/
+}
+
+impl WStmt<YIr> {
+    /*pub fn process_idents(&self, func: &mut impl FnMut(&WIdent)) {
+        match self {
+            WStmt::Assign(stmt_assign) => {
+                func(&stmt_assign.left);
+                stmt_assign.right.process_idents(func);
+            }
+            WStmt::If(stmt_if) => {
+                func(&stmt_if.condition.ident);
+                stmt_if.then_block.process_idents(func);
+                stmt_if.else_block.process_idents(func);
+            }
+        }
+    }*/
+
+    pub fn process_idents_mut(&mut self, func: &mut impl FnMut(&mut WIdent)) {
+        match self {
+            WStmt::Assign(stmt_assign) => {
+                func(&mut stmt_assign.left);
+                stmt_assign.right.process_idents_mut(func);
+            }
+            WStmt::If(stmt_if) => {
+                func(&mut stmt_if.condition.ident);
+                stmt_if.then_block.process_idents_mut(func);
+                stmt_if.else_block.process_idents_mut(func);
+            }
+        }
+    }
+}
+
+/*impl WStmt<YIr> {
+    fn free_idents_scoped(&self, scopes: &mut Vec<IndexSet<WIdent>>) -> IndexSet<WIdent> {
+        let is_free = |ident: &WIdent| scopes.iter().all(|scope| !scope.contains(ident));
+
+        match &self {
+            WStmt::Assign(stmt_assign) => {
+                // collect free idents
+                let mut right_idents = IndexSet::new();
+                stmt_assign.right.process_idents(|ident| {
+                    right_idents.insert(ident.clone());
+                });
+                right_idents.retain(|ident| is_free(ident));
+
+                scopes
+                    .last_mut()
+                    .expect("Last scope should be present")
+                    .insert(stmt_assign.left.clone());
+
+                right_idents
+            }
+            WStmt::If(stmt_if) => {
+                let mut result = IndexSet::new();
+                if is_free(&stmt_if.condition.ident) {
+                    result.insert(stmt_if.condition.ident.clone());
+                }
+
+                result.extend(stmt_if.then_block.free_idents_scoped(scopes));
+                result.extend(stmt_if.else_block.free_idents_scoped(scopes));
+
+                result
+            }
+        }
+    }
+}*/
 
 impl WBlock<YSsa> {
     pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WBlock<YIr> {

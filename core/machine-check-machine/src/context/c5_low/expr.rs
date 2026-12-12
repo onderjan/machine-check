@@ -102,7 +102,8 @@ impl WExpr<ITypeId> {
                     // do not translate to IIR as it is not needed there
                     return Ok(None);
                 }
-                WExprLowCall::StdClone(ident) => {
+                WExprLowCall::StdClone(ident) | WExprLowCall::StdCloneValue(ident) => {
+                    // there is no difference between reference and value in IIR
                     // translate as move
                     let var_id = from_variable_map(ident, fn_data)?;
                     return Ok(Some(IExpr::Move(var_id)));

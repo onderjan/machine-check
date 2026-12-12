@@ -8,7 +8,7 @@ use syn::{
 
 use crate::{
     util::{create_expr_ident, fill_turbofish},
-    wir::{place::WPlace, WExprHighCall, WExprLowCall, WTypeId},
+    wir::{place::WPlace, WExprHighCall, WExprLowCall, WMckNew, WTypeId},
 };
 
 use super::{IntoTypedSyn, WIdent};
@@ -71,6 +71,168 @@ impl WExpr<WTypeId> {
             }),
             WExpr::Reference(expr) => WExpr::Reference(expr),
             WExpr::Lit(expr) => WExpr::Lit(expr),
+        }
+    }
+}
+
+impl<T: Clone> WExpr<T> {
+    pub fn process_idents(&self, mut func: impl FnMut(&WIdent)) {
+        match self {
+            WExpr::Move(ident) => func(ident),
+            WExpr::Call(expr_call) => expr_call.process_idents(func),
+            WExpr::Field(expr) => {
+                // the inner is a field name, do not process it
+                func(&expr.base);
+            }
+            WExpr::Struct(expr) => {
+                // do not process the struct name nor field names
+                // only process assigned values
+                for (_field_name, field_value) in &expr.fields {
+                    func(field_value);
+                }
+            }
+            WExpr::Reference(expr) => {
+                match expr {
+                    crate::wir::WExprReference::Ident(ident) => func(ident),
+                    crate::wir::WExprReference::Field(field) => {
+                        // the inner is a field name, do not process it
+                        func(&field.base);
+                    }
+                }
+            }
+            WExpr::Lit(_) => {
+                // no ident to process
+            }
+        }
+    }
+
+    pub fn process_idents_mut(&mut self, mut func: impl FnMut(&mut WIdent)) {
+        match self {
+            WExpr::Move(ident) => func(ident),
+            WExpr::Call(expr_call) => expr_call.process_idents_mut(func),
+            WExpr::Field(expr) => {
+                // the inner is a field name, do not process it
+                func(&mut expr.base);
+            }
+            WExpr::Struct(expr) => {
+                // do not process the struct name nor field names
+                // only process assigned values
+                for (_field_name, field_value) in &mut expr.fields {
+                    func(field_value);
+                }
+            }
+            WExpr::Reference(expr) => {
+                match expr {
+                    crate::wir::WExprReference::Ident(ident) => func(ident),
+                    crate::wir::WExprReference::Field(field) => {
+                        // the inner is a field name, do not process it
+                        func(&mut field.base);
+                    }
+                }
+            }
+            WExpr::Lit(_) => {
+                // no ident to process
+            }
+        }
+    }
+}
+
+impl<T: Clone> WExprLowCall<T> {
+    pub fn process_idents(&self, mut func: impl FnMut(&WIdent)) {
+        match self {
+            WExprLowCall::Call(call) => {
+                for arg in &call.args {
+                    func(arg)
+                }
+            }
+            WExprLowCall::MckNew(call) => match call {
+                WMckNew::Bitvector(_value) => {}
+                WMckNew::BitvectorArray(_, element) => {
+                    func(element);
+                }
+            },
+            WExprLowCall::BooleanNew(_) => {
+                // no ident, do nothing
+            }
+            WExprLowCall::MckUnary(call) => {
+                func(&call.operand);
+            }
+            WExprLowCall::MckBinary(call) => {
+                func(&call.a);
+                func(&call.b);
+            }
+            WExprLowCall::MckExt(call) => {
+                func(&call.from);
+            }
+            WExprLowCall::StdClone(ident) | WExprLowCall::StdCloneValue(ident) => func(ident),
+            WExprLowCall::ArrayRead(read) => {
+                func(&read.base);
+                func(&read.index);
+            }
+            WExprLowCall::ArrayWrite(write) => {
+                func(&write.base);
+                func(&write.index);
+                func(&write.element);
+            }
+            WExprLowCall::Phi(phi) => {
+                func(&phi.condition);
+                func(&phi.then_ident);
+                func(&phi.else_ident);
+            }
+            WExprLowCall::PhiTaken(taken) => {
+                func(&taken.ident);
+                func(&taken.condition);
+            }
+            WExprLowCall::PhiNotTaken => {}
+        }
+    }
+
+    pub fn process_idents_mut(&mut self, mut func: impl FnMut(&mut WIdent)) {
+        match self {
+            WExprLowCall::Call(call) => {
+                for arg in &mut call.args {
+                    func(arg)
+                }
+            }
+            WExprLowCall::MckNew(call) => match call {
+                WMckNew::Bitvector(_value) => {}
+                WMckNew::BitvectorArray(_, element) => {
+                    func(element);
+                }
+            },
+            WExprLowCall::BooleanNew(_) => {
+                // no ident, do nothing
+            }
+            WExprLowCall::MckUnary(call) => {
+                func(&mut call.operand);
+            }
+            WExprLowCall::MckBinary(call) => {
+                func(&mut call.a);
+                func(&mut call.b);
+            }
+            WExprLowCall::MckExt(call) => {
+                func(&mut call.from);
+            }
+            WExprLowCall::StdClone(ident) | WExprLowCall::StdCloneValue(ident) => func(ident),
+            WExprLowCall::ArrayRead(read) => {
+                func(&mut read.base);
+                func(&mut read.index);
+            }
+            WExprLowCall::ArrayWrite(write) => {
+                func(&mut write.base);
+                func(&mut write.index);
+                func(&mut write.element);
+            }
+            WExprLowCall::Phi(phi) => {
+                func(&mut phi.condition);
+                func(&mut phi.then_ident);
+                func(&mut phi.else_ident);
+            }
+            WExprLowCall::PhiTaken(taken) => {
+                func(&mut taken.ident);
+                func(&mut taken.condition);
+            }
+            WExprLowCall::PhiNotTaken => {}
         }
     }
 }

@@ -9,7 +9,7 @@ use syn::{
 };
 
 use crate::{
-    util::create_expr_ident,
+    util::{create_expr_ident, create_expr_reference},
     wir::{IntoTypedSyn, WTypeId},
 };
 
@@ -24,6 +24,7 @@ pub enum WExprLowCall<T: Clone> {
     MckNew(WMckNew),
     BooleanNew(bool),
     StdClone(WIdent),
+    StdCloneValue(WIdent),
     ArrayRead(WArrayRead),
     ArrayWrite(WArrayWrite),
     Phi(WPhi),
@@ -228,6 +229,13 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WExprLowCall<T> {
                 STD_CLONE.to_string(),
                 Punctuated::<Expr, Comma>::from_iter([create_expr_ident(ident.into())]),
             ),
+            WExprLowCall::StdCloneValue(ident) => (
+                STD_CLONE.to_string(),
+                Punctuated::<Expr, Comma>::from_iter([create_expr_reference(
+                    false,
+                    create_expr_ident(ident.into()),
+                )]),
+            ),
             WExprLowCall::ArrayRead(read) => (
                 ARRAY_READ.to_string(),
                 Punctuated::<Expr, Comma>::from_iter([
@@ -357,6 +365,7 @@ impl WExprLowCall<WTypeId> {
             WExprLowCall::PhiNotTaken => WExprLowCall::PhiNotTaken,
             WExprLowCall::ArrayRead(read) => WExprLowCall::ArrayRead(read),
             WExprLowCall::ArrayWrite(write) => WExprLowCall::ArrayWrite(write),
+            WExprLowCall::StdCloneValue(ident) => WExprLowCall::StdCloneValue(ident),
         }
     }
 }
