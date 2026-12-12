@@ -460,7 +460,6 @@ impl super::WInferenceContext {
                 && segments[3].ident.name() == "into"
             {
                 // TODO: check whether the Into conversion is permitted
-                //let right_ty = get_type(types, ident)?;
 
                 if let Some(generics) = &segments[2].generics {
                     if generics.len() == 1 {
@@ -490,20 +489,6 @@ impl super::WInferenceContext {
 
                 let left_ty_reference = self.known_type_id(WType::Reference(left_ty, span));
                 self.add_eq_constraint(fn_index, left_ty_reference, right_ty);
-
-                /*let left_type = &self.types[left_ty.index()];
-                let right_type = &self.types[right_ty.index()];
-
-                if let Ok(left_type) = left_type.clone().try_into_total() {
-                    let left_ty_reference = self.known_type_id(WType::Reference(left_ty, span));
-                    self.add_eq_constraint(fn_index, left_ty_reference, right_ty);
-                }
-                if let Ok(right_type) = right_type.clone().try_into_total() {
-                    panic!(
-                        "std clone left: {:?}, total right: {:?}",
-                        left_type, right_type
-                    );
-                }*/
 
                 return Ok(Some(true));
             }

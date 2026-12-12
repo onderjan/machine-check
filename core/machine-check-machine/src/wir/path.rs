@@ -144,11 +144,8 @@ impl<T: Clone> WGenericPath<T> {
         };
 
         if first_segment.ident.name() == "Self" && first_segment.generics.is_none() {
-            //let span = first_segment.ident.span();
             let mut result = self_path.clone();
-            //result.set_span(span);
             result.segments.extend(self.segments.into_iter().skip(1));
-
             result
         } else {
             self

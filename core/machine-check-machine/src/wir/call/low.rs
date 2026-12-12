@@ -58,29 +58,6 @@ pub struct WMckExt {
     pub from: WIdent,
 }
 
-/*
-#[derive(Clone, Debug, Hash)]
-pub struct WBitvectorNew {}
-
-#[derive(Clone, Debug, Hash)]
-pub struct WArrayNew {
-    pub ty: IrTypeArray,
-    pub fill_element: WIdent,
-}
-
-#[derive(Clone, Debug, Hash)]
-pub struct WHighMckExt {
-    pub width: Option<u32>,
-    pub from: WIdent,
-}
-
-#[derive(Clone, Debug, Hash)]
-pub struct WHighStdInto {
-    pub signedness: Signedness,
-    pub width: Option<u32>,
-    pub from: WIdent,
-}*/
-
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct WArrayRead {
     pub base: WIdent,
@@ -93,12 +70,6 @@ pub struct WArrayWrite {
     pub element: WIdent,
 }
 
-/*pub const MCK_HIGH_EXT: &str = "::machine_check::Ext::ext";
-pub const MCK_HIGH_BITVECTOR_NEW: &str = "::machine_check::Bitvector::new";
-pub const MCK_HIGH_UNSIGNED_NEW: &str = "::machine_check::Unsigned::new";
-pub const MCK_HIGH_SIGNED_NEW: &str = "::machine_check::Signed::new";
-pub const MCK_HIGH_BITVECTOR_ARRAY_NEW: &str = "::machine_check::BitvectorArray::new_filled";*/
-
 pub const BOOLEAN_NEW: &str = "::mck::forward::Boolean::new";
 
 pub const MCK_UEXT: &str = "::mck::forward::Ext::uext";
@@ -107,7 +78,6 @@ pub const MCK_BITVECTOR_NEW: &str = "::mck::forward::Bitvector::new";
 pub const MCK_BITVECTOR_ARRAY_NEW: &str = "::mck::forward::Array::new_filled";
 
 pub const STD_CLONE: &str = "::std::clone::Clone::clone";
-/*pub const STD_INTO: &str = "::std::convert::Into::into";*/
 
 pub const ARRAY_READ: &str = "::mck::forward::ReadWrite::read";
 pub const ARRAY_WRITE: &str = "::mck::forward::ReadWrite::write";
@@ -300,55 +270,6 @@ fn convert_args(func_args: Vec<WIdent>) -> Punctuated<Expr, Comma> {
     }
     args
 }
-
-/*
-impl WExprLowCall {
-    pub fn idents(&self) -> Vec<WIdent> {
-        match self {
-            WExprLowCall::Call(call) => call
-                .args
-                .iter()
-                .filter_map(|arg| match arg {
-                    super::WCallArg::Ident(ident) => Some(ident.clone()),
-                    super::WCallArg::Literal(_lit) => None,
-                })
-                .collect(),
-            WExprLowCall::MckUnary(mck_unary) => {
-                vec![mck_unary.operand.clone()]
-            }
-            WExprLowCall::MckBinary(mck_binary) => {
-                vec![mck_binary.a.clone(), mck_binary.b.clone()]
-            }
-            WExprLowCall::MckExt(mck_ext) => {
-                vec![mck_ext.from.clone()]
-            }
-            WExprLowCall::MckNew(mck_new) => match mck_new {
-                WMckNew::Bitvector(_) => vec![],
-                //WMckNew::BitvectorArray(_ir_type_array, ident) => vec![ident.clone()],
-            },
-            /*WExprLowCall::BooleanNew(_) => vec![],
-            WExprLowCall::StdClone(ident) => vec![ident.clone()],
-            WExprLowCall::ArrayRead(array_read) => {
-                vec![array_read.base.clone(), array_read.index.clone()]
-            }
-            WExprLowCall::ArrayWrite(array_write) => vec![
-                array_write.base.clone(),
-                array_write.index.clone(),
-                array_write.element.clone(),
-            ],*/
-            WExprLowCall::Phi(phi) => vec![
-                phi.condition.clone(),
-                phi.then_ident.clone(),
-                phi.else_ident.clone(),
-            ],
-            WExprLowCall::PhiTaken(phi_taken) => {
-                vec![phi_taken.ident.clone(), phi_taken.condition.clone()]
-            }
-            WExprLowCall::PhiNotTaken => vec![],
-        }
-    }
-}
-*/
 
 impl WExprLowCall<WTypeId> {
     pub fn remap(self, remap_fn: &mut impl FnMut(WTypeId) -> ITypeId) -> WExprLowCall<ITypeId> {

@@ -60,17 +60,6 @@ pub enum WExprSubproperty {
     FixedPoint(WSubpropertyFixedPoint),
 }
 
-/*
-impl WSubproperty {
-    pub fn children(&self) -> &[usize] {
-        match self {
-            WSubproperty::Func(subprop) => &subprop.children,
-            WSubproperty::FixedPoint(fixed_point) => std::slice::from_ref(&fixed_point.inner),
-            WSubproperty::Next(next) => std::slice::from_ref(&next.inner),
-        }
-    }
-}*/
-
 impl WSubproperty {
     pub fn dependencies(&self, ctx: &WLowContext) -> BTreeSet<usize> {
         match self {

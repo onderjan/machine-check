@@ -205,14 +205,6 @@ impl LocalVisitor<'_> {
             let phi_else_ident =
                 ident.mck_prefixed(&format!("phi_else_{}", current_branch_counter));
 
-            /*let ty = match ty {
-                WPartialGeneralType::Unknown => None,
-                WPartialGeneralType::Normal(ty) => Some(ty),
-                _ => panic!("Phi-inner type should be unknown or normal"),
-            };
-
-            // phi then and else have phi arg type
-            let phi_arg_type = WPartialGeneralType::PhiArg(ty);*/
             let phi_arg_type = self.ctx.new_phi_arg_id(ty);
 
             self.temps

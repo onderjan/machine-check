@@ -259,8 +259,7 @@ impl super::FnLowerer<'_> {
         let result = match expr {
             WExpr::Move(ident) => {
                 if matches!(self.local_type(&ident), WType::Reference(..)) {
-                    // the type is already a reference
-                    // no need to referecne
+                    // no need to reference, the type is already a reference
                     return (WExpr::Move(ident), expr_ty);
                 } else {
                     WExpr::Reference(WExprReference::Ident(ident))
