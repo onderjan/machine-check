@@ -2,7 +2,7 @@ use std::fmt::Debug;
 
 use union_find::{QuickUnionUf, UnionBySize, UnionFind};
 
-use crate::wir::{WDefinitions, WInferenceType, WStmtAssign, WType, WTypeId, YTac};
+use crate::wir::{WDefinitions, WIdent, WInferenceType, WPlace, WStmtAssign, WType, WTypeId, YTac};
 
 mod constraints;
 mod infer;
@@ -10,6 +10,7 @@ mod infer;
 #[derive(Debug, PartialEq, Eq, Clone)]
 enum WConstraint {
     Assign(WStmtAssign<YTac>),
+    Index { base: WPlace, index: WIdent },
 }
 
 #[derive(Debug, Clone)]
@@ -74,5 +75,10 @@ impl WInferenceContext {
     fn add_assignment_constraint(&mut self, fn_index: usize, stmt: &WStmtAssign<YTac>) {
         let constraints = &mut self.fn_constraints[fn_index];
         constraints.noneq.push(WConstraint::Assign(stmt.clone()));
+    }
+
+    fn add_index_constraint(&mut self, fn_index: usize, base: WPlace, index: WIdent) {
+        let constraints = &mut self.fn_constraints[fn_index];
+        constraints.noneq.push(WConstraint::Index { base, index });
     }
 }

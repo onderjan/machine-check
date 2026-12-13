@@ -66,6 +66,20 @@ impl<const I: u32, const W: u32> IndexMut<Bitvector<I>> for BitvectorArray<I, W>
     }
 }
 
+impl<const I: u32, const W: u32> Index<u64> for BitvectorArray<I, W> {
+    type Output = Bitvector<W>;
+
+    fn index(&self, index: u64) -> &Self::Output {
+        self.index(Bitvector::<I>::new(index))
+    }
+}
+
+impl<const I: u32, const W: u32> IndexMut<u64> for BitvectorArray<I, W> {
+    fn index_mut(&mut self, index: u64) -> &mut Self::Output {
+        self.index_mut(Bitvector::<I>::new(index))
+    }
+}
+
 impl<const I: u32, const W: u32> IntoMck for BitvectorArray<I, W> {
     type Type = mck::concr::Array<I, W>;
 

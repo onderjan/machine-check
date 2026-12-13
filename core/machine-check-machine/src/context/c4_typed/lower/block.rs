@@ -66,7 +66,7 @@ impl super::FnLowerer<'_> {
         // compute the final left place type after all projections
 
         let mut place = assign.left;
-        self.auto_deref(&mut place);
+        self.auto_deref_and_adjust(&mut place, stmts);
 
         let base_ty = self.local_type_id(&place.base);
         let mut projected_ty = base_ty;
@@ -147,7 +147,7 @@ impl super::FnLowerer<'_> {
         mut place: WPlace,
     ) -> Result<(WExpr<WTypeId>, WTypeId), Errors> {
         // auto-deref first
-        self.auto_deref(&mut place);
+        self.auto_deref_and_adjust(&mut place, stmts);
 
         // project
         let span = place.base.span();

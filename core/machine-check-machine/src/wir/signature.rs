@@ -233,11 +233,30 @@ impl<Y: YStage> WDefinitions<Y> {
         Ok(field.ty)
     }
 
-    pub fn index_element_types(
+    pub fn allowed_index_types(
         &self,
         indexed_ty: &WType,
         span: WSpan,
-    ) -> Result<(WType, WType), Error> {
+    ) -> Result<[WGenericPath<WTypeId>; 2], Error> {
+        let (index_width, _element_width) = self.array_width_types(indexed_ty, span)?;
+
+        Ok([create_u64(span), create_bitvec(index_width, span)])
+    }
+
+    pub fn array_element_type(
+        &self,
+        indexed_ty: &WType,
+        span: WSpan,
+    ) -> Result<WGenericPath<WTypeId>, Error> {
+        let (_index_width, element_width) = self.array_width_types(indexed_ty, span)?;
+        Ok(create_bitvec(element_width, span))
+    }
+
+    pub fn array_width_types(
+        &self,
+        indexed_ty: &WType,
+        span: WSpan,
+    ) -> Result<(WTypeId, WTypeId), Error> {
         // TODO: generic indexable types
         let WType::Path(path) = indexed_ty else {
             return Err(Error::new(ErrorType::NotIndexable, span));
@@ -252,24 +271,7 @@ impl<Y: YStage> WDefinitions<Y> {
         if generics.len() != 2 {
             return Err(Error::new(ErrorType::NotIndexable, span));
         }
-
-        let bitvec_fn = |width: WTypeId| {
-            WType::Path(WGenericPath {
-                leading_colon: Some(span),
-                segments: vec![
-                    WGenericPathSegment {
-                        ident: WIdent::new(String::from("machine_check"), span),
-                        generics: None,
-                    },
-                    WGenericPathSegment {
-                        ident: WIdent::new(String::from("Bitvector"), span),
-                        generics: Some(vec![width]),
-                    },
-                ],
-            })
-        };
-
-        Ok((bitvec_fn(generics[0]), bitvec_fn(generics[1])))
+        Ok((generics[0], generics[1]))
     }
 
     pub fn function_by_id(&self, id: WFnId) -> &WItemFn<Y> {
@@ -350,5 +352,41 @@ impl<Y: YStage> WDefinitions<Y> {
         }
 
         items
+    }
+}
+
+pub fn create_u64(span: WSpan) -> WGenericPath<WTypeId> {
+    WGenericPath {
+        leading_colon: Some(span),
+        segments: vec![
+            WGenericPathSegment {
+                ident: WIdent::new(String::from("core"), span),
+                generics: None,
+            },
+            WGenericPathSegment {
+                ident: WIdent::new(String::from("primitive"), span),
+                generics: None,
+            },
+            WGenericPathSegment {
+                ident: WIdent::new(String::from("u64"), span),
+                generics: None,
+            },
+        ],
+    }
+}
+
+pub fn create_bitvec(width: WTypeId, span: WSpan) -> WGenericPath<WTypeId> {
+    WGenericPath {
+        leading_colon: Some(span),
+        segments: vec![
+            WGenericPathSegment {
+                ident: WIdent::new(String::from("machine_check"), span),
+                generics: None,
+            },
+            WGenericPathSegment {
+                ident: WIdent::new(String::from("Bitvector"), span),
+                generics: Some(vec![width]),
+            },
+        ],
     }
 }

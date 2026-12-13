@@ -27,6 +27,8 @@ impl WInferenceContext {
         let Some(item_fn) = &self.definitions.functions()[fn_index] else {
             return Ok(());
         };
+        let span = item_fn.signature.ident.span();
+
         log::trace!("Inferring on {:#?}", item_fn);
 
         let variables = item_fn.variables();
@@ -37,7 +39,7 @@ impl WInferenceContext {
                 .get(&body.result)
                 .expect("Fn result should be in variables");
 
-            self.resolve_block_constraints(fn_index, &variables, &body.block.clone())?;
+            self.add_block_constraints(fn_index, &body.block.clone())?;
 
             // signature output gives the result type
             self.add_eq_constraint(fn_index, output_ty, result_ty);
@@ -62,6 +64,9 @@ impl WInferenceContext {
                     WConstraint::Assign(assign) => {
                         self.resolve_assignment_constraint(fn_index, &variables, assign)?;
                     }
+                    WConstraint::Index { base, index } => {
+                        self.resolve_index_constraint(fn_index, &variables, base, index)?;
+                    }
                 }
             }
 
@@ -71,6 +76,12 @@ impl WInferenceContext {
                 break;
             }
         }
+
+        // fixpoint reached, check that no noneq constraint remains unsolved
+        if !self.fn_constraints[fn_index].noneq.is_empty() {
+            return Err(Error::new(ErrorType::InferenceFailure, span));
+        }
+
         log::trace!("Inference fixpoint reached after {} iterations", i);
 
         Ok(())

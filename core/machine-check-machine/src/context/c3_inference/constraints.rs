@@ -5,28 +5,35 @@ use machine_check_common::ir_common::IrStdBinaryOp;
 
 use crate::{
     wir::{
-        WBlock, WCall, WExprHighCall, WGenericLocation, WGenericPathSegment, WHighExpr, WIdent,
-        WInferenceType, WMacroableStmt, WMethodCall, WPlace, WProjection, WSpan, WStmtAssign,
-        WType, WTypeDef, WTypeId, YTac,
+        create_u64, WBlock, WCall, WExprHighCall, WGenericLocation, WGenericPathSegment, WHighExpr,
+        WIdent, WInferenceType, WMacroableStmt, WMethodCall, WPlace, WProjection, WSpan,
+        WStmtAssign, WType, WTypeDef, WTypeId, YTac,
     },
     Error, ErrorType,
 };
 
 impl super::WInferenceContext {
-    pub(super) fn resolve_block_constraints(
+    pub(super) fn add_block_constraints(
         &mut self,
         fn_index: usize,
-        variables: &BTreeMap<WIdent, WTypeId>,
         block: &WBlock<YTac>,
     ) -> Result<(), Error> {
         for stmt in &block.stmts {
             match stmt {
                 WMacroableStmt::Assign(assign) => {
-                    self.resolve_assignment_constraint(fn_index, variables, assign)?;
+                    // add constraints for the places
+                    self.add_place_constraints(fn_index, &assign.left);
+                    if let WHighExpr::Place(place) | WHighExpr::Reference { place } = &assign.right
+                    {
+                        self.add_place_constraints(fn_index, place)
+                    }
+
+                    // and for the assignment itself
+                    self.add_assignment_constraint(fn_index, assign);
                 }
                 WMacroableStmt::If(stmt_if) => {
-                    self.resolve_block_constraints(fn_index, variables, &stmt_if.then_block)?;
-                    self.resolve_block_constraints(fn_index, variables, &stmt_if.else_block)?;
+                    self.add_block_constraints(fn_index, &stmt_if.then_block)?;
+                    self.add_block_constraints(fn_index, &stmt_if.else_block)?;
                 }
                 WMacroableStmt::PanicMacro(_stmt_panic_macro) => {
                     // panic macro returns a never type
@@ -37,13 +44,29 @@ impl super::WInferenceContext {
         Ok(())
     }
 
-    pub fn resolve_assignment_constraint(
+    fn add_place_constraints(&mut self, fn_index: usize, place: &WPlace) {
+        for (projection_index, projection) in place.projections.iter().enumerate() {
+            match projection {
+                WProjection::Index(index_ident) => {
+                    // the index needs an index constraint to its base place
+                    let base_place = WPlace {
+                        base: place.base.clone(),
+                        projections: place.projections[0..projection_index].to_vec(),
+                    };
+                    self.add_index_constraint(fn_index, base_place, index_ident.clone());
+                }
+                WProjection::Deref | WProjection::Field(_) => {}
+            }
+        }
+    }
+
+    pub(super) fn resolve_assignment_constraint(
         &mut self,
         fn_index: usize,
         variables: &BTreeMap<WIdent, WTypeId>,
         assign: &WStmtAssign<YTac>,
     ) -> Result<(), Error> {
-        let Some(left_ty) = self.place_type(fn_index, variables, &assign.left)? else {
+        let Some(left_ty) = self.place_type(variables, &assign.left)? else {
             // left type not resolved yet
             // add the constraint to constrants to resolve and return
             self.add_assignment_constraint(fn_index, assign);
@@ -55,7 +78,7 @@ impl super::WInferenceContext {
         match right {
             WHighExpr::Place(place) => {
                 // try to resolve the place type
-                if let Some(right_ty) = self.place_type(fn_index, variables, place)? {
+                if let Some(right_ty) = self.place_type(variables, place)? {
                     // the left type and right type should be equal
                     self.add_eq_constraint(fn_index, left_ty, right_ty);
                     return Ok(());
@@ -63,7 +86,7 @@ impl super::WInferenceContext {
             }
             WHighExpr::Reference { place } => {
                 // try to resolve the place type
-                if let Some(right_ty) = self.place_type(fn_index, variables, place)? {
+                if let Some(right_ty) = self.place_type(variables, place)? {
                     // the left type is a reference of the right type
                     let ref_right_ty =
                         self.known_type_id(WType::Reference(right_ty, place.base.span()));
@@ -497,9 +520,58 @@ impl super::WInferenceContext {
         Ok(None)
     }
 
-    fn place_type(
+    pub(super) fn resolve_index_constraint(
         &mut self,
         fn_index: usize,
+        variables: &BTreeMap<WIdent, WTypeId>,
+        base: &WPlace,
+        index: &WIdent,
+    ) -> Result<(), Error> {
+        let span = index.span();
+        let base_ty = self
+            .place_type(variables, base)?
+            .and_then(|base_ty| self.autoderef_type(base_ty));
+        let Some(base_ty) = base_ty else {
+            // base type not inferred yet, re-add the constraint
+            self.add_index_constraint(fn_index, base.clone(), index.clone());
+            return Ok(());
+        };
+
+        let index_type_id = *variables.get(index).expect("Index should be in variables");
+        let index_ty = &self.types[index_type_id.index()];
+
+        let path = match index_ty {
+            WInferenceType::Inferred(WType::Path(path)) => path,
+            WInferenceType::IntLiteral(int_literal) => {
+                // make the path u64 for now
+                &create_u64(*int_literal)
+            }
+            WInferenceType::Infer(_) => {
+                // was not able to infer yet, re-add the constraint
+                self.add_index_constraint(fn_index, base.clone(), index.clone());
+                return Ok(());
+            }
+            _ => return Err(Error::new(ErrorType::InferenceFailure, span)),
+        };
+
+        let allowed_index_types = self.definitions.allowed_index_types(base_ty, span)?;
+        let nongeneric_path = path.clone().without_generics();
+        let Some(allowed_ty) = allowed_index_types
+            .into_iter()
+            .find(|allowed| nongeneric_path == allowed.clone().without_generics())
+        else {
+            // path not allowed
+            return Err(Error::new(ErrorType::InferenceFailure, span));
+        };
+
+        // constraint can be resolved to equality constraint by the allowed type
+        let resolved_type_id = self.known_type_id(WType::Path(allowed_ty));
+        self.add_eq_constraint(fn_index, index_type_id, resolved_type_id);
+        Ok(())
+    }
+
+    fn place_type(
+        &mut self,
         variables: &BTreeMap<WIdent, WTypeId>,
         place: &WPlace,
     ) -> Result<Option<WTypeId>, Error> {
@@ -521,18 +593,7 @@ impl super::WInferenceContext {
                     }
                 }
                 WProjection::Field(member) => self.field_type(current_ty, member)?,
-                WProjection::Index(index) => {
-                    if let Some((index_ty, element_ty)) =
-                        self.index_element_type(current_ty, index.span())?
-                    {
-                        // add type equality for index type and project to element type
-                        let index_var_ty = get_type(variables, index)?;
-                        self.add_eq_constraint(fn_index, index_ty, index_var_ty);
-                        Some(element_ty)
-                    } else {
-                        None
-                    }
-                }
+                WProjection::Index(index) => self.array_element_type(current_ty, index.span())?,
             };
             let Some(next_ty) = next_ty else {
                 // not inferred yet
@@ -550,20 +611,17 @@ impl super::WInferenceContext {
         self.definitions.field_type(base_ty, member).map(Some)
     }
 
-    fn index_element_type(
+    fn array_element_type(
         &mut self,
         base_ty: WTypeId,
         span: WSpan,
-    ) -> Result<Option<(WTypeId, WTypeId)>, Error> {
+    ) -> Result<Option<WTypeId>, Error> {
         let Some(base_ty) = self.autoderef_type(base_ty) else {
             return Ok(None);
         };
-
-        let (index_ty, element_ty) = self.definitions.index_element_types(base_ty, span)?;
-        Ok(Some((
-            self.known_type_id(index_ty),
-            self.known_type_id(element_ty),
-        )))
+        let element_path = self.definitions.array_element_type(base_ty, span)?;
+        let element_ty = self.known_type_id(WType::Path(element_path));
+        Ok(Some(element_ty))
     }
 
     fn autoderef_type(&self, base_ty: WTypeId) -> Option<&WType> {

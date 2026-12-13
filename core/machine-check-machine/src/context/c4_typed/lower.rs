@@ -12,10 +12,10 @@ use crate::{
     context::WLowContext,
     util::IdentCreator,
     wir::{
-        WArrayRead, WBlock, WDefinitions, WExpr, WExprField, WExprLowCall, WExprStruct, WFnId,
-        WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody, WMckBinary, WMckNew,
-        WNoIfPolarity, WPlace, WProjection, WSpan, WStmt, WStmtAssign, WStmtIf, WTacLocal, WType,
-        WTypeId, YLowered, YSsa, YTac,
+        create_bitvec, WArrayRead, WBlock, WDefinitions, WExpr, WExprField, WExprLowCall,
+        WExprStruct, WFnId, WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody, WMckBinary,
+        WMckExt, WMckNew, WNoIfPolarity, WPlace, WProjection, WSpan, WStmt, WStmtAssign, WStmtIf,
+        WTacLocal, WType, WTypeId, YLowered, YSsa, YTac,
     },
     Errors,
 };
@@ -342,11 +342,12 @@ impl FnLowerer<'_> {
         }
     }
 
-    fn auto_deref(&mut self, place: &mut WPlace) {
+    fn auto_deref_and_adjust(&mut self, place: &mut WPlace, stmts: &mut Vec<WStmt<YLowered>>) {
+        let span = place.base.span();
         let prev_projections = std::mem::take(&mut place.projections);
         let mut current_ty = self.local_type_id(&place.base);
 
-        for projection in prev_projections {
+        for mut projection in prev_projections {
             match projection {
                 WProjection::Field(_) | WProjection::Index(_) => {
                     // add dereference projections until the base type is no longer a reference
@@ -356,6 +357,45 @@ impl FnLowerer<'_> {
                     }
                 }
                 WProjection::Deref => {}
+            }
+
+            // TODO: remove the quick-and-dirty u64 -> Bitvector index adjustment
+            if let WProjection::Index(index) = &mut projection {
+                let index_ty = self.local_type_id(index);
+                let index_ty = &self.ctx.wir_type(index_ty);
+                if let WType::Path(index_path) = index_ty {
+                    if index_path.matches_absolute(&["core", "primitive", "u64"]) {
+                        let projected_ty = &self.ctx.wir_type(current_ty);
+
+                        let (index_width, _) = self
+                            .ctx
+                            .definitions
+                            .array_width_types(projected_ty, span)
+                            .expect("Projected type should be an array");
+                        let WType::Number(index_width_num, _) = self.ctx.wir_type(index_width)
+                        else {
+                            panic!("Index width should be a number")
+                        };
+                        let to_type = self
+                            .ctx
+                            .new_type_id(WType::Path(create_bitvec(index_width, span)));
+
+                        let ext = WMckExt {
+                            signed: false,
+                            width: index_width_num,
+                            from: index.clone(),
+                        };
+
+                        let adjusted_index =
+                            self.ident_creator.create_temporary_ident(span, to_type);
+
+                        stmts.push(WStmt::Assign(WStmtAssign {
+                            left: adjusted_index.clone(),
+                            right: WExpr::Call(WExprLowCall::MckExt(ext)),
+                        }));
+                        *index = adjusted_index;
+                    }
+                }
             }
 
             // project the current type and re-add projection to the place
@@ -402,12 +442,12 @@ impl FnLowerer<'_> {
             WProjection::Index(index) => {
                 let span = index.span();
                 let base_type = self.ctx.wir_type(base_ty);
-                let (_index_ty, element_ty) = self
+                let element_path = self
                     .ctx
                     .definitions()
-                    .index_element_types(&base_type, span)
+                    .array_element_type(&base_type, span)
                     .expect("Indexed type should be indexable");
-                self.ctx.new_type_id(element_ty)
+                self.ctx.new_type_id(WType::Path(element_path))
             }
         }
     }
