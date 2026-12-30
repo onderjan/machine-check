@@ -1,5 +1,6 @@
 use syn::{
     punctuated::Punctuated, Expr, ExprAssign, ExprIf, ExprLit, ExprMacro, Lit, Pat, Stmt, Token,
+    UnOp,
 };
 
 use crate::{
@@ -117,7 +118,15 @@ impl super::ExprFolder<'_, '_> {
     }
 
     fn build_assign(&mut self, expr: ExprAssign) -> Result<(), Errors> {
-        // right side first, then the left one as a place expression
+        // ensure the left expression is a place expression
+        if !is_place_expr(&expr.left) {
+            return Err(Errors::single(Error::unsupported_syn_construct(
+                "Assignment to this expression",
+                &expr.left,
+            )));
+        }
+
+        // build right side first, then the left one as a place expression
         let right = self.build_right_expr(*expr.right)?;
         let left = self.build_place(*expr.left)?;
 
@@ -223,5 +232,15 @@ impl super::ExprFolder<'_, '_> {
         self.stmts
             .push(WMacroableStmt::PanicMacro(WStmtPanicMacro { kind, msg }));
         Ok(())
+    }
+}
+
+fn is_place_expr(expr: &Expr) -> bool {
+    match expr {
+        Expr::Path(_) | Expr::Field(_) | Expr::Index(_) => true,
+        Expr::Unary(expr) => matches!(expr.op, UnOp::Deref(_)),
+        Expr::Group(expr) => is_place_expr(&expr.expr),
+        Expr::Paren(expr) => is_place_expr(&expr.expr),
+        _ => false,
     }
 }
