@@ -416,7 +416,7 @@ fn parse_bi_argument_macro(mac: &Macro) -> Result<(Expr, Expr), Error> {
     let punctuated_inside_expr = parse_punctuated_in_macro(mac)?;
     if punctuated_inside_expr.len() != 2 {
         return Err(Error::new(
-            ErrorType::IllegalConstruct(String::from("Exactly two argument to macro expected")),
+            ErrorType::IllegalConstruct(String::from("Exactly two arguments to macro expected")),
             WSpan::from_syn(&punctuated_inside_expr),
         ));
     }

@@ -277,7 +277,7 @@ impl WOuterContext {
 
         if item.generics.where_clause.is_some() {
             return Err(Errors::single(Error::unsupported_syn_construct(
-                "Generic where clause in struct",
+                "Generic where clause in impl",
                 &item.generics,
             )));
         }

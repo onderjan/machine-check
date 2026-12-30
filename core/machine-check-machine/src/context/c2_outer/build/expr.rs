@@ -293,7 +293,7 @@ impl ExprFolder<'_, '_> {
     ) -> Result<WExprStruct<WTypeId>, Errors> {
         if expr_struct.qself.is_some() {
             return Err(Error::unsupported_construct(
-                "Quantified self",
+                "Qualified self",
                 WSpan::from_syn(&expr_struct),
             )
             .into());
@@ -329,7 +329,7 @@ impl ExprFolder<'_, '_> {
         match member {
             Member::Named(ident) => Ok(WIdent::from_syn_ident(ident)),
             Member::Unnamed(index) => Err(Error::unsupported_construct(
-                "Unnamed members",
+                "Unnamed member",
                 WSpan::from_syn(&index),
             )),
         }
