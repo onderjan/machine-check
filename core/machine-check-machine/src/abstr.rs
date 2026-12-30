@@ -113,15 +113,6 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
                 machine_types.push(path);
             }
 
-            let mut impl_item_fns = Vec::new();
-
-            for (_fn_name, fn_id) in &datatype_impl.functions {
-                let func = ctx.definitions().function_by_id(*fn_id);
-
-                let func = func.clone().into_typed_syn(&type_fn);
-                impl_item_fns.push(ImplItem::Fn(func));
-            }
-
             concrete_impls.push(item_impl);
         }
 
