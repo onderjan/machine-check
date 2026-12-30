@@ -4,27 +4,27 @@ use crate::wir::WSpan;
 
 #[derive(thiserror::Error, Debug, Clone)]
 pub enum ErrorType {
-    #[error("machine-check: {0}")]
+    #[error("{0}")]
     ExpressionParseError(String),
-    #[error("machine-check: Cannot parse module without content")]
+    #[error("Cannot parse module without content")]
     ModuleWithoutContent,
 
-    #[error("machine-check error: Unknown macro")]
+    #[error("Unknown macro")]
     UnknownMacro,
     #[error("{0}")]
     MacroError(String),
     #[error("{0}")]
     MacroParseError(syn::Error),
-    #[error("machine-check: {0} not supported")]
+    #[error("{0} not supported")]
     UnsupportedConstruct(String),
-    #[error("machine-check: {0}")]
+    #[error("{0}")]
     IllegalConstruct(String),
-    #[error("machine-check: Could not infer variable type")]
+    #[error("Could not infer variable type")]
     InferenceFailure,
-    #[error("machine-check: {0}")]
+    #[error("{0}")]
     IIRConversionError(String),
 
-    #[error("machine-check: {0}")]
+    #[error("{0}")]
     DescriptionError(String),
 
     #[error("{0}")]
@@ -68,7 +68,10 @@ impl Error {
     }
 
     pub fn into_syn_error(self) -> syn::Error {
-        syn::Error::new_spanned(self.span.syn_delimiters(), self.ty.to_string())
+        syn::Error::new_spanned(
+            self.span.syn_delimiters(),
+            format!("machine-check: {}", self.ty),
+        )
     }
 
     pub fn span(&self) -> WSpan {
