@@ -29,7 +29,6 @@ pub enum WExpr<T: Clone> {
     Field(WExprField),
     Struct(WExprStruct<T>),
     Reference(WExprReference),
-    Lit(WExprLit),
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -70,7 +69,6 @@ impl WExpr<WTypeId> {
                 fields: expr.fields,
             }),
             WExpr::Reference(expr) => WExpr::Reference(expr),
-            WExpr::Lit(expr) => WExpr::Lit(expr),
         }
     }
 }
@@ -100,9 +98,6 @@ impl<T: Clone> WExpr<T> {
                     }
                 }
             }
-            WExpr::Lit(_) => {
-                // no ident to process
-            }
         }
     }
 
@@ -129,9 +124,6 @@ impl<T: Clone> WExpr<T> {
                         func(&mut field.base);
                     }
                 }
-            }
-            WExpr::Lit(_) => {
-                // no ident to process
             }
         }
     }
@@ -299,23 +291,6 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WExpr<T> {
                     expr: Box::new(inner),
                 })
             }
-            WExpr::Lit(WExprLit { lit, negated }) => {
-                let span = lit.span();
-                let lit_expr = Expr::Lit(ExprLit {
-                    attrs: Vec::new(),
-                    lit,
-                });
-
-                if negated {
-                    Expr::Unary(ExprUnary {
-                        attrs: Vec::new(),
-                        op: syn::UnOp::Neg(Token![-](span)),
-                        expr: Box::new(lit_expr),
-                    })
-                } else {
-                    lit_expr
-                }
-            }
         }
     }
 }
@@ -336,7 +311,23 @@ impl<T: Clone> IntoTypedSyn<T, Expr> for WHighExpr<T> {
             WHighExpr::Place(place) => place.into_typed_syn(type_fn),
             WHighExpr::Call(expr) => expr.into_typed_syn(type_fn),
             WHighExpr::Struct(expr) => WExpr::Struct(expr).into_typed_syn(type_fn),
-            WHighExpr::Lit(expr) => WExpr::Lit(expr).into_typed_syn(type_fn),
+            WHighExpr::Lit(WExprLit { lit, negated }) => {
+                let span = lit.span();
+                let lit_expr = Expr::Lit(ExprLit {
+                    attrs: Vec::new(),
+                    lit,
+                });
+
+                if negated {
+                    Expr::Unary(ExprUnary {
+                        attrs: Vec::new(),
+                        op: syn::UnOp::Neg(Token![-](span)),
+                        expr: Box::new(lit_expr),
+                    })
+                } else {
+                    lit_expr
+                }
+            }
             WHighExpr::Reference { place } => {
                 let place = place.into_typed_syn(type_fn);
                 let span = place.span();
@@ -366,13 +357,6 @@ impl<T: Clone + Debug> Debug for WExpr<T> {
                 franz.finish()
             }
             Self::Reference(inner) => write!(f, "&{:?}", inner),
-            Self::Lit(WExprLit { lit, negated }) => {
-                if *negated {
-                    write!(f, "-")?;
-                }
-
-                lit.fmt(f)
-            }
         }
     }
 }

@@ -134,10 +134,6 @@ impl WExpr<ITypeId> {
                     IExprReference::Field(expr_field.into_iir(ctx, fn_data)?)
                 }
             }),
-            WExpr::Lit(_) => {
-                // literals should have been converted previously
-                panic!("Cannot convert literal into IIR");
-            }
         }))
     }
 }
