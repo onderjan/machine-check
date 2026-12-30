@@ -10,7 +10,7 @@ use crate::{Error, ErrorType, Errors};
 
 impl WTypedContext {
     pub fn convert_item_fn(&mut self, item_fn: WItemFn<YLowered>) -> Result<WItemFn<YSsa>, Errors> {
-        let (item_fn, nonlocal_idents) = self.process_fn(item_fn, &BTreeMap::new())?;
+        let (item_fn, nonlocal_idents) = self.process_fn(item_fn)?;
         let mut errors = Vec::new();
         for nonlocal_ident in nonlocal_idents {
             errors.push(Error::new(
@@ -26,7 +26,6 @@ impl WTypedContext {
     fn process_fn(
         &mut self,
         item_fn: WItemFn<YLowered>,
-        global_rewrites: &BTreeMap<WIdent, WIdent>,
     ) -> Result<(WItemFn<YSsa>, BTreeSet<WIdent>), Errors> {
         // initialise local idents
         let mut local_ident_counters = BTreeMap::new();
@@ -52,7 +51,6 @@ impl WTypedContext {
         // visit
         let mut local_visitor = LocalVisitor {
             ctx: self,
-            global_rewrites,
             arg_idents,
             local_ident_counters,
             nonlocal_idents: BTreeSet::new(),
@@ -67,7 +65,6 @@ impl WTypedContext {
 
 struct LocalVisitor<'a> {
     ctx: &'a mut WTypedContext,
-    pub global_rewrites: &'a BTreeMap<WIdent, WIdent>,
     pub arg_idents: BTreeSet<WIdent>,
     pub branch_counter: u32,
     pub local_ident_counters: BTreeMap<WIdent, Counter>,
@@ -278,16 +275,8 @@ impl LocalVisitor<'_> {
                 return;
             };
             *ident = construct_temp_ident(ident, *current_counter);
-        } else {
-            // rewrite first
-            if let Some(rewrite_ident) = self.global_rewrites.get(ident) {
-                // just replace the name and not the span
-                *ident = WIdent::new(rewrite_ident.name().to_string(), ident.span());
-            }
-
-            if !self.arg_idents.contains(ident) && !self.nonlocal_idents.contains(ident) {
-                self.nonlocal_idents.insert(ident.clone());
-            }
+        } else if !self.arg_idents.contains(ident) && !self.nonlocal_idents.contains(ident) {
+            self.nonlocal_idents.insert(ident.clone());
         }
     }
 }
