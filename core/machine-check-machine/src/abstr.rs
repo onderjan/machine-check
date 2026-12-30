@@ -2,7 +2,7 @@ mod item_impl;
 mod item_struct;
 
 use machine_check_common::iir::ty::ITypeId;
-use syn::{GenericArgument, ImplItem, Item, Path, Type, TypePath};
+use syn::{GenericArgument, Item, Path, Type, TypePath};
 
 use crate::{
     context::WLowContext,
