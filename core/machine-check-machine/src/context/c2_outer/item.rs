@@ -36,7 +36,12 @@ impl WOuterContext {
             let trait_item_span = WSpan::from_syn(&trait_item);
             let err_msg = match trait_item {
                 TraitItem::Fn(impl_item) => {
-                    fns.push(self.fold_trait_fn(lexical_context, impl_item));
+                    let folded = self.fold_trait_fn(lexical_context, impl_item);
+                    match folded {
+                        Ok(folded) => fns.push(folded),
+                        Err(err) => errors.extend(err),
+                    }
+
                     None
                 }
                 _ => Some("Trait item kind"),
@@ -45,8 +50,8 @@ impl WOuterContext {
                 errors.push(Error::unsupported_construct(err_msg, trait_item_span));
             }
         }
-        let fns = Errors::flat_result(fns)?;
 
+        Errors::iter_to_result(errors)?;
         Ok(WItemTrait {
             visibility,
             ident: self_ident,

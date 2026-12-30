@@ -4,14 +4,21 @@ use union_find::{UnionBySize, UnionFind};
 use crate::{
     context::{c3_inference::WConstraint, WInferenceContext, WTypedContext},
     wir::{WGenericPath, WGenericPathSegment, WInferenceType, WType, WTypeId},
-    Error, ErrorType,
+    Error, ErrorType, Errors,
 };
 
 impl WInferenceContext {
-    pub fn infer(mut self) -> Result<WTypedContext, Error> {
+    pub fn infer(mut self) -> Result<WTypedContext, Errors> {
+        let mut errors = Vec::new();
+
         for fn_index in 0..self.definitions.functions().len() {
-            self.infer_fn(fn_index)?;
+            match self.infer_fn(fn_index) {
+                Ok(()) => {}
+                Err(err) => errors.extend(err),
+            }
         }
+
+        Errors::iter_to_result(errors)?;
 
         if log::log_enabled!(log::Level::Trace) {
             let types: IndexMap<_, _> = IndexMap::from_iter(
@@ -23,7 +30,7 @@ impl WInferenceContext {
         self.into_total()
     }
 
-    fn infer_fn(&mut self, fn_index: usize) -> Result<(), Error> {
+    fn infer_fn(&mut self, fn_index: usize) -> Result<(), Errors> {
         let Some(item_fn) = &self.definitions.functions()[fn_index] else {
             return Ok(());
         };
@@ -79,7 +86,10 @@ impl WInferenceContext {
 
         // fixpoint reached, check that no noneq constraint remains unsolved
         if !self.fn_constraints[fn_index].noneq.is_empty() {
-            return Err(Error::new(ErrorType::InferenceFailure, span));
+            return Err(Errors::single(Error::new(
+                ErrorType::InferenceFailure,
+                span,
+            )));
         }
 
         log::trace!("Inference fixpoint reached after {} iterations", i);
@@ -137,17 +147,20 @@ impl WInferenceContext {
         }
     }
 
-    fn into_total(self) -> Result<WTypedContext, Error> {
+    fn into_total(self) -> Result<WTypedContext, Errors> {
         let mut types = Vec::new();
+        let mut errors = Vec::new();
         for ty in self.types {
             let span = ty.span();
 
-            let WInferenceType::Inferred(ty) = ty else {
-                return Err(Error::new(ErrorType::InferenceFailure, span));
+            if let WInferenceType::Inferred(ty) = ty {
+                types.push(ty);
+            } else {
+                errors.push(Error::new(ErrorType::InferenceFailure, span));
             };
-            types.push(ty);
         }
 
+        Errors::iter_to_result(errors)?;
         Ok(WTypedContext::new(
             self.definitions,
             types,

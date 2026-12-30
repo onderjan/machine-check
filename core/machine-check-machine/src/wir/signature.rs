@@ -8,7 +8,7 @@ use crate::{
         IntoTypedSyn, WGenericPath, WGenericPathSegment, WIdent, WImplItemType, WItemFn,
         WItemImplTrait, WItemStruct, WItemTrait, WPath, WSpan, WType, WTypeId, YStage,
     },
-    Error, ErrorType,
+    Error, ErrorType, Errors,
 };
 
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -135,23 +135,22 @@ impl<Y: YStage> WDefinitions<Y> {
         &self.types
     }
 
-    pub fn map_functions<Z: YStage<TypeId = Y::TypeId>, E>(
+    pub fn map_functions<Z: YStage<TypeId = Y::TypeId>>(
         self,
-        mut map_fn: impl FnMut(usize, WItemFn<Y>) -> Result<Option<WItemFn<Z>>, E>,
-    ) -> Result<WDefinitions<Z>, E> {
+        mut map_fn: impl FnMut(usize, WItemFn<Y>) -> Result<Option<WItemFn<Z>>, Errors>,
+    ) -> Result<WDefinitions<Z>, Errors> {
         let mut functions = Vec::new();
-
         for (index, item_fn) in self.functions.into_iter().enumerate() {
             let result = match item_fn {
-                Some(item_fn) => map_fn(index, item_fn)?,
-                None => None,
+                Some(item_fn) => map_fn(index, item_fn),
+                None => Ok(None),
             };
             functions.push(result);
         }
 
         Ok(WDefinitions {
             types: self.types,
-            functions,
+            functions: Errors::flat_result(functions)?,
         })
     }
 
