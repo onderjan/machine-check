@@ -1,7 +1,7 @@
 mod util;
 
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, VecDeque},
     fmt::Write,
 };
 
@@ -203,7 +203,7 @@ impl ArmStatementCreator {
         };
 
         let mut current_run: Option<(char, usize)> = None;
-        let mut variable_runs: HashMap<char, Vec<(usize, usize)>> = HashMap::new();
+        let mut variable_runs: BTreeMap<char, Vec<(usize, usize)>> = BTreeMap::new();
 
         for (bit_index, mask_bit) in mask_bits.iter().enumerate() {
             // check if we can continue the current run first
