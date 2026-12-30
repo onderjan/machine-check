@@ -6,42 +6,32 @@ use crate::{
     context::WLowContext,
     wir::{
         WBlock, WExpr, WExprLowCall, WFnSignature, WIdent, WIfCondition, WItemFn, WItemFnBody,
-        WItemImpl, WPath, WSsaLocal, WStmt, WStmtAssign, WStmtIf, YIr,
+        WItemImpl, WPath, WSpan, WSsaLocal, WStmt, WStmtAssign, WStmtIf, YIr,
     },
 };
 
-pub fn process_item_impl(
-    ctx: &WLowContext,
-    item_impl: WItemImpl<YIr>,
-    machine_types: &[WPath],
-) -> Vec<WItemImpl<YAbstr>> {
+pub fn process_item_impl(ctx: &WLowContext, item_impl: WItemImpl<YIr>) -> WItemImpl<YAbstr> {
+    // process functions
     let mut impl_item_fns = Vec::new();
     for impl_item_fn in item_impl.impl_item_fns {
         impl_item_fns.push(fold_impl_item_fn(ctx, impl_item_fn));
     }
 
-    let self_ty = item_impl.self_ty;
-    let trait_ = item_impl.trait_;
-    let impl_item_types = item_impl.impl_item_types;
+    // abstract Machine is generic over the concrete machine
+    // which we can get by super + abstract machine path
+    let super_path = WPath::from_ident(WIdent::new("super".to_string(), WSpan::call_site()));
+    let trait_ = item_impl.trait_.map(|trait_| WAbstrItemImplTrait {
+        machine_type: item_impl.self_ty.clone().with_base(&super_path),
+        trait_,
+    });
 
-    let mut results = Vec::new();
-    for machine_type in machine_types {
-        // add generics for the machine type
-        let current_trait = trait_.as_ref().map(|trait_| WAbstrItemImplTrait {
-            machine_type: machine_type.clone(),
-            trait_: trait_.clone(),
-        });
-
-        results.push(WItemImpl {
-            self_ty: self_ty.clone(),
-            generics: item_impl.generics.clone(),
-            trait_: current_trait,
-            impl_item_fns: impl_item_fns.clone(),
-            impl_item_types: impl_item_types.clone(),
-        });
+    WItemImpl {
+        self_ty: item_impl.self_ty,
+        generics: item_impl.generics,
+        trait_,
+        impl_item_fns,
+        impl_item_types: item_impl.impl_item_types,
     }
-
-    results
 }
 
 pub fn fold_impl_item_fn(ctx: &WLowContext, item: WItemFn<YIr>) -> WItemFn<YAbstr> {

@@ -8,8 +8,8 @@ use crate::{
     context::WLowContext,
     util::create_angle_bracketed_path_arguments,
     wir::{
-        IntoTypedSyn, WExpr, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WPath, WSpan,
-        WSsaLocal, WStmt, WTypeDef, YIfPolarity, YIr, YStage,
+        IntoTypedSyn, WExpr, WIdent, WItemFnBody, WItemImpl, WItemImplTrait, WPath, WSsaLocal,
+        WStmt, WTypeDef, YIfPolarity, YIr, YStage,
     },
 };
 
@@ -67,7 +67,6 @@ impl<T> IntoTypedSyn<T, Path> for WAbstrItemImplTrait {
 }
 
 pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
-    let mut machine_types = Vec::new();
     let mut items = Vec::new();
 
     let type_fn = |type_id| ctx.id_syn_type(type_id, "abstr");
@@ -93,25 +92,13 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
                 impl_item_fns.push(func.clone());
             }
 
-            let self_ty = datatype_path.clone();
-
-            // TODO: proper generics
-            let generics = Vec::new();
-
             let item_impl: WItemImpl<YIr> = WItemImpl {
-                self_ty,
-                generics,
+                self_ty: datatype_path.clone(),
+                generics: Vec::new(),
                 trait_: trait_.clone(),
                 impl_item_fns,
                 impl_item_types,
             };
-
-            if let Some(WItemImplTrait::Machine(_)) = item_impl.trait_ {
-                let super_path =
-                    WPath::from_ident(WIdent::new("super".to_string(), WSpan::call_site()));
-                let path = datatype_path.clone().with_base(&super_path);
-                machine_types.push(path);
-            }
 
             concrete_impls.push(item_impl);
         }
@@ -120,12 +107,9 @@ pub(crate) fn create_abstract_items(ctx: &WLowContext) -> Vec<Item> {
         items.extend(other_impls.into_iter().map(Item::Impl));
     }
 
-    for item_impl in concrete_impls {
-        let item_impls = process_item_impl(ctx, item_impl, &machine_types);
-        for item_impl in item_impls {
-            items.push(Item::Impl(item_impl.into_typed_syn(&type_fn)));
-        }
-    }
-
+    let abstract_impls = concrete_impls
+        .into_iter()
+        .map(|item_impl| Item::Impl(process_item_impl(ctx, item_impl).into_typed_syn(&type_fn)));
+    items.extend(abstract_impls);
     items
 }

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use indexmap::IndexMap;
 use machine_check_common::iir::{
     description::{IDescription, IFnId, IMachine, IStructId},
     path::IIdent,
@@ -27,8 +28,7 @@ pub fn process_items(
     items: &mut Vec<Item>,
     panic_messages: &BTreeMap<u64, String>,
     iir: IDescription,
-    init_id: IFnId,
-    next_id: IFnId,
+    machine_fns: &IndexMap<IIdent, (IFnId, IFnId)>,
 ) -> Result<(), Error> {
     let mut added_items = Vec::new();
     for item in items.iter_mut() {
@@ -39,8 +39,7 @@ pub fn process_items(
                     item_impl,
                     panic_messages,
                     &iir,
-                    init_id,
-                    next_id,
+                    machine_fns,
                 )?);
             }
             syn::Item::Struct(_) | syn::Item::Use(_) => {
@@ -57,8 +56,7 @@ pub fn process_item_impl(
     item_impl: &mut syn::ItemImpl,
     panic_messages: &BTreeMap<u64, String>,
     description_iir: &IDescription,
-    init_id: IFnId,
-    next_id: IFnId,
+    machine_fns: &IndexMap<IIdent, (IFnId, IFnId)>,
 ) -> Result<Vec<Item>, Error> {
     let mut concrete_impl = item_impl.clone();
     let Some((None, trait_path, _for_token)) = &mut concrete_impl.trait_ else {
@@ -78,6 +76,10 @@ pub fn process_item_impl(
 
     let Some(machine_ident) = extract_ty_iir_ident(&item_impl.self_ty) else {
         panic!("Machine type should be ident");
+    };
+
+    let Some((init_fn, next_fn)) = machine_fns.get(&machine_ident) else {
+        panic!("Machine functions should exist for machine");
     };
 
     let mut input_ident = None;
@@ -164,8 +166,8 @@ pub fn process_item_impl(
     // add MachineMisc trait implementation
     let machine_iir = IMachine {
         machine,
-        init: init_id,
-        next: next_id,
+        init: *init_fn,
+        next: *next_fn,
         input: extract_struct_index(&input_ident),
         param: extract_struct_index(&param_ident),
         state: extract_struct_index(&state_ident),

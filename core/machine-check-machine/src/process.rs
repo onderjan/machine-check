@@ -1,3 +1,4 @@
+use indexmap::IndexMap;
 use proc_macro2::{Ident, Span};
 use quote::{quote, ToTokens};
 use std::path::PathBuf;
@@ -50,19 +51,13 @@ fn process_items(items: &mut Vec<Item>) -> Result<(), Errors> {
 
     // get the init and next functions
 
-    let mut machine_fns = None;
+    let mut machine_fns = IndexMap::new();
 
     for def in ctx.definitions().types().values() {
         if let WTypeDef::Struct(def) = def {
             for (def_trait, def_impl) in &def.impls {
                 if !matches!(def_trait, Some(WItemImplTrait::Machine(_))) {
                     continue;
-                }
-                if machine_fns.is_some() {
-                    return Err(Errors::single(Error::new(
-                        ErrorType::MultipleMachines,
-                        def.item.span(),
-                    )));
                 }
                 let init_fn = def_impl
                     .functions
@@ -78,20 +73,13 @@ fn process_items(items: &mut Vec<Item>) -> Result<(), Errors> {
                     )));
                 };
 
-                machine_fns = Some((*init_fn, *next_fn));
+                machine_fns.insert(
+                    def.item.ident.clone().into_iir(),
+                    (ctx.iir_fn_id(*init_fn), ctx.iir_fn_id(*next_fn)),
+                );
             }
         }
     }
-
-    let Some((init_fn, next_fn)) = machine_fns else {
-        return Err(Errors::single(Error::new(
-            ErrorType::NoMachine,
-            WSpan::call_site(),
-        )));
-    };
-
-    let init_id = ctx.iir_fn_id(init_fn);
-    let next_id = ctx.iir_fn_id(next_fn);
 
     let iir = ctx.clone().into_iir()?;
 
@@ -105,7 +93,7 @@ fn process_items(items: &mut Vec<Item>) -> Result<(), Errors> {
         .expect("Abstract machine file should be writable");
     }
 
-    crate::concr::process_items(items, &panic_messages, iir, init_id, next_id)?;
+    crate::concr::process_items(items, &panic_messages, iir, &machine_fns)?;
     items.push(create_machine_module("__mck_mod_abstr", abstract_items));
     redirect_mck(items)?;
 
