@@ -1,0 +1,5 @@
+error: machine-check: Undefined variable 'undefined_result'
+ --> tests/cases/18-undefined-result.rs:7:13
+  |
+7 |             undefined_result
+  |             ^^^^^^^^^^^^^^^^

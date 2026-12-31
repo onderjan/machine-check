@@ -24,4 +24,5 @@ fn machine_description() {
     t.compile_fail("tests/cases/15-fn-without-return.rs");
     t.compile_fail("tests/cases/16-not-found-type.rs");
     t.compile_fail("tests/cases/17-type-unsupported-local.rs");
+    t.compile_fail("tests/cases/18-undefined-result.rs");
 }

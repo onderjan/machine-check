@@ -42,9 +42,12 @@ impl WInferenceContext {
 
         if let Some(body) = &item_fn.body.0 {
             let output_ty = item_fn.signature.output;
-            let result_ty = *variables
-                .get(&body.result)
-                .expect("Fn result should be in variables");
+            let Some(result_ty) = variables.get(&body.result).copied() else {
+                return Err(Errors::single(Error::new(
+                    ErrorType::UndefinedVariable(body.result.name().to_string()),
+                    body.result.span(),
+                )));
+            };
 
             self.add_block_constraints(fn_index, &body.block.clone())?;
 
