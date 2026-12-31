@@ -44,7 +44,7 @@ impl super::ExprFolder<'_, '_> {
                 // mutable patterns are supported
                 if let Some((_at, subpat)) = &left_pat_ident.subpat {
                     return Err(Errors::single(Error::unsupported_syn_construct(
-                        "Subpatterns",
+                        "Subpattern",
                         &subpat,
                     )));
                 }
@@ -78,13 +78,13 @@ impl super::ExprFolder<'_, '_> {
             Stmt::Expr(stmt_expr, _) => self.build_stmt_expr(stmt_expr)?,
             Stmt::Item(_) => {
                 return Err(Errors::single(Error::unsupported_syn_construct(
-                    "Items inside function",
+                    "Item inside function",
                     &stmt,
                 )))
             }
             Stmt::Macro(_) => {
                 return Err(Errors::single(Error::unsupported_syn_construct(
-                    "Macro invocations in statement position",
+                    "Macro invocation in statement position",
                     &stmt,
                 )))
             }
@@ -101,7 +101,7 @@ impl super::ExprFolder<'_, '_> {
                 let (mut block, result) = self.fn_folder.build_block(expr.block)?;
                 if let Some(result) = result {
                     return Err(Errors::single(Error::unsupported_construct(
-                        "Block statements with result",
+                        "Block statement with result",
                         result.span(),
                     )));
                 };

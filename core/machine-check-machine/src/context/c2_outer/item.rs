@@ -339,7 +339,7 @@ impl WOuterContext {
             Some((not, path, _for_token)) => {
                 if not.is_some() {
                     return Err(Errors::single(Error::unsupported_syn_construct(
-                        "Exclamation mark in trait",
+                        "Negative impl",
                         &not,
                     )));
                 }
@@ -398,8 +398,8 @@ impl WOuterContext {
                             impl_item_fns.push(self.fold_impl_item_fn(lexical_context, impl_item));
                             None
                         }
-                        ImplItem::Const(_) => Some("Associated consts"),
-                        ImplItem::Macro(_) => Some("Macro invocations in impl"),
+                        ImplItem::Const(_) => Some("Associated const"),
+                        ImplItem::Macro(_) => Some("Macro invocation in impl"),
                         _ => Some("Implementation item kind"),
                     };
                     if let Some(err_msg) = err_msg {

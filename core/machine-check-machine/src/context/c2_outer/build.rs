@@ -127,7 +127,7 @@ impl FunctionFolder<'_> {
 
         let Some(result) = result else {
             return Err(Errors::single(Error::unsupported_construct(
-                "Functions without return statement",
+                "Function without return statement",
                 block_span,
             )));
         };

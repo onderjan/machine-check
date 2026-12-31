@@ -76,7 +76,7 @@ impl WNameContext {
             };
             if first_segment.ident != "machine_check" && first_segment.ident != "std" {
                 errors.push(Err(Error::unsupported_construct(
-                    "Using paths not starting with 'machine_check' or 'std'",
+                    "Use path not starting with 'machine_check' or 'std'",
                     crate::wir::WSpan::from_syn(&use_path),
                 )));
             }

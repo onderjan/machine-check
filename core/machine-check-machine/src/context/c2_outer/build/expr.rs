@@ -300,7 +300,7 @@ impl ExprFolder<'_, '_> {
         }
         if expr_struct.rest.is_some() {
             return Err(Error::unsupported_construct(
-                "Struct expressions with base",
+                "Struct expression with base",
                 WSpan::from_syn(&expr_struct.rest),
             )
             .into());
@@ -450,7 +450,7 @@ impl ExprFolder<'_, '_> {
             | syn::BinOp::ShlAssign(_)
             | syn::BinOp::ShrAssign(_) => {
                 return Err(Error::unsupported_syn_construct(
-                    "Assignment operators",
+                    "Assignment operator",
                     &expr_binary.op,
                 )
                 .into())

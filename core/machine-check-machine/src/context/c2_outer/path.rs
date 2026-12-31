@@ -65,10 +65,7 @@ impl WOuterContext {
                     ));
                 }
                 if type_reference.mutability.is_some() {
-                    return Err(Error::unsupported_construct(
-                        "Reference with mutability",
-                        ty_span,
-                    ));
+                    return Err(Error::unsupported_construct("Mutable reference", ty_span));
                 }
                 let inner = self.fold_partial_type(*type_reference.elem, lexical_context)?;
                 Ok(self.new_known_type_id(WType::Reference(inner, span)))
@@ -114,7 +111,7 @@ impl WOuterContext {
                 }
                 PathArguments::Parenthesized(parenthesized) => {
                     return Err(Error::unsupported_construct(
-                        "Function generics",
+                        "Parenthesized generic arguments",
                         WSpan::from_syn(&parenthesized),
                     ))
                 }

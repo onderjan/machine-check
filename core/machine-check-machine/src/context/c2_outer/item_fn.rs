@@ -180,7 +180,7 @@ impl WOuterContext {
                 let self_ty = if let Some((_, reference_lifetime)) = &receiver.reference {
                     if let Some(lifetime) = &reference_lifetime {
                         return Err(Error::new(
-                            ErrorType::UnsupportedConstruct(String::from("Lifetime")),
+                            ErrorType::UnsupportedConstruct(String::from("Receiver lifetime")),
                             WSpan::from_syn(&lifetime),
                         ));
                     };
@@ -193,7 +193,7 @@ impl WOuterContext {
 
                 if let Some(mutability) = &receiver.mutability {
                     return Err(Error::new(
-                        ErrorType::UnsupportedConstruct(String::from("Mutability")),
+                        ErrorType::UnsupportedConstruct(String::from("Mutable receiver")),
                         WSpan::from_syn(&mutability),
                     ));
                 };
