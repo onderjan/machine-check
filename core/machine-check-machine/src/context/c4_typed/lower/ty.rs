@@ -7,7 +7,7 @@ use machine_check_common::{
 };
 
 use super::WTypedContext;
-use crate::{wir::WType, Error};
+use crate::{wir::WType, Error, ErrorType};
 
 impl WTypedContext {
     pub fn lower_type(&self, ty: WType) -> Result<IGeneralType, Error> {
@@ -102,8 +102,10 @@ impl WTypedContext {
                 let path = path.clone().without_generics();
 
                 let Some(type_id) = self.definitions.type_id(&path) else {
-                    // the type should be defined as the type-checking passed
-                    panic!("Cannot lower type {:?}", path);
+                    return Err(Error::new(
+                        ErrorType::UnknownType(format!("{:?}", path)),
+                        path.span(),
+                    ));
                 };
                 Ok(IGeneralType::Normal(IType {
                     reference: IrReference::None,

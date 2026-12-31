@@ -66,11 +66,17 @@ impl WTypedContext {
         let mut low_types = IndexSet::new();
         let mut type_map = IndexMap::new();
 
+        let mut errors = Vec::new();
         for used_type_id in used_type_ids {
-            let low = self.lower_type(self.types[used_type_id.index()].clone())?;
-            let (low_index, _inserted) = low_types.insert_full(low);
-            type_map.insert(used_type_id, ITypeId::from_index(low_index));
+            match self.lower_type(self.types[used_type_id.index()].clone()) {
+                Ok(low) => {
+                    let (low_index, _inserted) = low_types.insert_full(low);
+                    type_map.insert(used_type_id, ITypeId::from_index(low_index));
+                }
+                Err(err) => errors.push(err),
+            }
         }
+        Errors::iter_to_result(errors)?;
 
         // remap types in definitions
 
