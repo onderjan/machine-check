@@ -6,13 +6,12 @@ mod machine {
         default fn with_defaultness() -> u32 {
             0
         }
-        fn without_return_statement() -> u32 {}
 
         const fn with_constness() -> u32 {}
         async fn with_asyncness() -> u32 {}
         unsafe fn with_unsafety() -> u32 {}
         extern "C" fn with_abi() -> u32 {}
-        fn with_variadic_arg(...) -> u32 {}
+        fn with_variadic_arg(_: ...) -> u32 {}
 
         fn with_receiver_lifetime(&'a self) -> u32 {}
         fn with_mutable_receiver(&mut self) -> u32 {}

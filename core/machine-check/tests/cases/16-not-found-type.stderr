@@ -1,0 +1,11 @@
+error: machine-check: Unknown type '::machine_check::UnsupportedType'
+ --> tests/cases/16-not-found-type.rs:4:12
+  |
+4 |         a: ::machine_check::UnsupportedType,
+  |            ^^
+
+error: machine-check: Unknown type 'NotFoundType'
+ --> tests/cases/16-not-found-type.rs:5:12
+  |
+5 |         b: NotFoundType,
+  |            ^^^^^^^^^^^^

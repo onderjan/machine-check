@@ -1,0 +1,17 @@
+error: machine-check: Type not supported
+ --> tests/cases/17-type-unsupported-local.rs:7:20
+  |
+7 |             let b: [ArrayElementType; 1];
+  |                    ^^^^^^^^^^^^^^^^^^^^^
+
+error: machine-check: Mutable reference not supported
+ --> tests/cases/17-type-unsupported-local.rs:8:20
+  |
+8 |             let c: &mut u32;
+  |                    ^^^^^^^^
+
+error: machine-check: Qualified self not supported
+ --> tests/cases/17-type-unsupported-local.rs:9:21
+  |
+9 |             let d: <A as B>::Q;
+  |                     ^

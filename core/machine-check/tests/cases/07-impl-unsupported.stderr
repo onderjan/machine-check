@@ -1,40 +1,40 @@
 error: machine-check: Defaultness not supported
  --> tests/cases/07-impl-unsupported.rs:5:5
   |
-5 |     default impl A {}
+5 |     default impl ::machine_check::Machine for A {}
   |     ^^^^^^^
 
 error: machine-check: Unsafety not supported
  --> tests/cases/07-impl-unsupported.rs:7:5
   |
-7 |     unsafe impl A {}
+7 |     unsafe impl ::machine_check::Machine for A {}
   |     ^^^^^^
 
-error: machine-check: Generics not supported
- --> tests/cases/07-impl-unsupported.rs:9:9
+error: machine-check: Type param in impl not supported
+ --> tests/cases/07-impl-unsupported.rs:9:10
   |
 9 |     impl<G> A<G> {}
-  |         ^^^
+  |          ^
 
-error: machine-check: Non-path type not supported
+error: machine-check: Non-path self type not supported
   --> tests/cases/07-impl-unsupported.rs:11:10
    |
 11 |     impl &A {}
    |          ^^
 
-error: machine-check: Generics not supported
+error: machine-check: Generics in type item not supported
   --> tests/cases/07-impl-unsupported.rs:16:30
    |
 16 |         type GenericAssocType<G> = u32;
    |                              ^^^
 
-error: machine-check: Macro invocations in impl not supported
+error: machine-check: Macro invocation in impl not supported
   --> tests/cases/07-impl-unsupported.rs:14:9
    |
 14 |         macro_invocation!();
    |         ^^^^^^^^^^^^^^^^^^^^
 
-error: machine-check: Associated consts not supported
+error: machine-check: Associated const not supported
   --> tests/cases/07-impl-unsupported.rs:17:9
    |
 17 |         const ASSOC_CONST: u32 = 0;

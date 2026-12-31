@@ -1,0 +1,5 @@
+error: machine-check: Function without return statement not supported
+ --> tests/cases/15-fn-without-return.rs:6:46
+  |
+6 |         fn without_return_statement() -> u32 {}
+  |                                              ^^

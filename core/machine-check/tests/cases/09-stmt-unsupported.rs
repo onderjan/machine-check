@@ -26,6 +26,8 @@ mod machine {
             (non_ident_left_base).index = 0;
             //base.0 = 0; // pre-rejected by use
             0 = 0;
+            (a, b) = c;
+            _ = c;
 
             // macro expression
             unknown_macro!();

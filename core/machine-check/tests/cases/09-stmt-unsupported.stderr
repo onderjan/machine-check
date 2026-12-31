@@ -1,4 +1,4 @@
-error: machine-check: Items inside function not supported
+error: machine-check: Item inside function not supported
  --> tests/cases/09-stmt-unsupported.rs:8:13
   |
 8 |             fn item_inside_fn() {}
@@ -10,7 +10,7 @@ error: machine-check: This macro not supported
 9 |             statement_macro! {}
   |             ^^^^^^^^^^^^^^^
 
-error: machine-check: Block statements with result not supported
+error: machine-check: Block statement with result not supported
   --> tests/cases/09-stmt-unsupported.rs:11:17
    |
 11 |                 block_statement_with_result
@@ -28,7 +28,7 @@ error: machine-check: Pattern binding by reference not supported
 17 |             let ref x = y;
    |                 ^^^
 
-error: machine-check: Subpatterns not supported
+error: machine-check: Subpattern not supported
   --> tests/cases/09-stmt-unsupported.rs:18:21
    |
 18 |             let a @ b = c;
@@ -46,32 +46,32 @@ error: machine-check: Non-ident expression not supported
 24 |             machine_check::non_ident_left_path = 0;
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: machine-check: Left expression that is not an identifier nor index not supported
-  --> tests/cases/09-stmt-unsupported.rs:25:13
-   |
-25 |             (non_ident_left_expression) = 0;
-   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: machine-check: Left expression that is not an identifier nor index not supported
-  --> tests/cases/09-stmt-unsupported.rs:26:13
-   |
-26 |             (non_ident_left_base).index = 0;
-   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-error: machine-check: Left expression that is not an identifier nor index not supported
+error: machine-check: Assignment to this expression not supported
   --> tests/cases/09-stmt-unsupported.rs:28:13
    |
 28 |             0 = 0;
-   |             ^^^^^
+   |             ^
+
+error: machine-check: Assignment to this expression not supported
+  --> tests/cases/09-stmt-unsupported.rs:29:13
+   |
+29 |             (a, b) = c;
+   |             ^^^^^^
+
+error: machine-check: Assignment to this expression not supported
+  --> tests/cases/09-stmt-unsupported.rs:30:13
+   |
+30 |             _ = c;
+   |             ^
 
 error: machine-check: This macro not supported
-  --> tests/cases/09-stmt-unsupported.rs:31:13
+  --> tests/cases/09-stmt-unsupported.rs:33:13
    |
-31 |             unknown_macro!();
+33 |             unknown_macro!();
    |             ^^^^^^^^^^^^^
 
 error: machine-check: The first argument must be a string literal
-  --> tests/cases/09-stmt-unsupported.rs:32:27
+  --> tests/cases/09-stmt-unsupported.rs:34:27
    |
-32 |             ::std::panic!(non_literal_arg);
+34 |             ::std::panic!(non_literal_arg);
    |                           ^^^^^^^^^^^^^^^

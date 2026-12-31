@@ -21,4 +21,7 @@ fn machine_description() {
     t.compile_fail("tests/cases/12-use-unsupported.rs");
     t.pass("tests/cases/13-nested-if-with-array.rs");
     t.pass("tests/cases/14-two-machines.rs");
+    t.compile_fail("tests/cases/15-fn-without-return.rs");
+    t.compile_fail("tests/cases/16-not-found-type.rs");
+    t.compile_fail("tests/cases/17-type-unsupported-local.rs");
 }

@@ -2,9 +2,9 @@
 mod machine {
     struct A {}
 
-    default impl A {}
+    default impl ::machine_check::Machine for A {}
 
-    unsafe impl A {}
+    unsafe impl ::machine_check::Machine for A {}
 
     impl<G> A<G> {}
 
